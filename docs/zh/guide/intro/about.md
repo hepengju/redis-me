@@ -2,8 +2,6 @@
 
 一个现代、轻量、跨平台的 Redis 桌面客户端。
 
-应用 ID：`com.hepengju.redis`
-
 ## 功能
 
 - 极度轻量：基于 Webview，无内嵌浏览器，安装包小于 10M（感谢 [Tauri](https://tauri.app/zh-cn)）

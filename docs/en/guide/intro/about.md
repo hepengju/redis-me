@@ -2,8 +2,6 @@
 
 A modern, lightweight, cross-platform Redis desktop manager.
 
-Application ID: `com.hepengju.redis`
-
 ## Features
 
 - Super Lightweight: Based on Webview, no embedded browser (Thanks to [Tauri](https://tauri.app))
