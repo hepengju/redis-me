@@ -5,67 +5,67 @@
   "platforms": {
     "linux-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1VRMzFtNVRoendQTkl6MnhIWGM4VmpOanp5ZXJLNHdJQkdZR0NjQnZkb0J6R1dMQVJMRzZKRlBudmZGRlBFbitHKy9lOGlVRWZpQVlIa0hRcklMd1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NDU4CWZpbGU6UmVkaXNNRV82LjAuMV9hYXJjaDY0LkFwcEltYWdlCXZlcnNpb246Ni4wLjEKYTIvRW9WTnB3QlM5c1JUZFZpWGE4SFAvYlA2V1BFeXJUa1oxWWZNcHg4d24vN1NsWFZDOVpQVUFHSm5iODVxYnhKeTRTclk4YnZOaGcxek1HTW1zQUE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808512350"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_aarch64.AppImage"
     },
     "linux-aarch64-appimage": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1VRMzFtNVRoendQTkl6MnhIWGM4VmpOanp5ZXJLNHdJQkdZR0NjQnZkb0J6R1dMQVJMRzZKRlBudmZGRlBFbitHKy9lOGlVRWZpQVlIa0hRcklMd1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NDU4CWZpbGU6UmVkaXNNRV82LjAuMV9hYXJjaDY0LkFwcEltYWdlCXZlcnNpb246Ni4wLjEKYTIvRW9WTnB3QlM5c1JUZFZpWGE4SFAvYlA2V1BFeXJUa1oxWWZNcHg4d24vN1NsWFZDOVpQVUFHSm5iODVxYnhKeTRTclk4YnZOaGcxek1HTW1zQUE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808512350"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_aarch64.AppImage"
     },
     "linux-aarch64-deb": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1E1Tmc3MVZnRzgzQlk2VFRYU1BBak5jam0zWjJYb3EwV2R5TGVEQkR3UUoxN3d0OVoyOXE0SHQ4UDducC91Y2lpZll1R0VNRTFFR2hleUptOFVkT3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NDU3CWZpbGU6UmVkaXNNRV82LjAuMV9hcm02NC5kZWIJdmVyc2lvbjo2LjAuMQo1bWJzZTlISk1sdjNVWURsWGVURVJxVXd2ZDV2Vkcrd2VuV3JzL0RlZGpENjhtYXR5M0hCUm5TeHRxc3ZxMWxlVlNEb0dMOG1iOWU4WGRBcUEwbW5BUT09Cg==",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808512125"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_arm64.deb"
     },
     "linux-aarch64-rpm": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL2ZpaVU2SmNsUFV3a1RuVUhjT0dFN01jb1FiYThZTisvZjkrQTEwZ1g0Q0p0QlJTSnZmQmh2UTZIUjVrcEdlN2lQNW50QjQxS09nUFhHam1FWVZHNFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NDU4CWZpbGU6UmVkaXNNRS02LjAuMS0xLmFhcmNoNjQucnBtCXZlcnNpb246Ni4wLjEKYUh3UGs2Z2MzVEtFRjlCcHZZaWhvRkpOSEJpY2Q2M2tDREp2Ykw4TWZRZElGOCtWV3hDUDRRek5OMnM2YVpWTUJCcE94ZTlLbC8wSFpQOXBBOXlDQWc9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808512242"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME-6.0.1-1.aarch64.rpm"
     },
     "linux-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1FpOUdhem1VQUpLWU1tcWpLaTV3TndzS0NrVEsveW9BNVptbmFCY3diUnBpQUVuOWRrVGVqR1puSmQvNzNKc3FKb0dGcnZkMEtOcnNvTCt3NmNwTndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTI3CWZpbGU6UmVkaXNNRV82LjAuMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjYuMC4xCjR4TUdEeTFOSG5reDEyYVp5WkpDSEFVL3Y3cUllOVQydldyb1owcDlqM2JnbDRBaTB1MkVldHpTQXVESHhHYjFvS0xVOEhrSFFWOEZRd1dBRzlJNERRPT0K",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808516281"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_amd64.AppImage"
     },
     "linux-x86_64-appimage": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1FpOUdhem1VQUpLWU1tcWpLaTV3TndzS0NrVEsveW9BNVptbmFCY3diUnBpQUVuOWRrVGVqR1puSmQvNzNKc3FKb0dGcnZkMEtOcnNvTCt3NmNwTndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTI3CWZpbGU6UmVkaXNNRV82LjAuMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjYuMC4xCjR4TUdEeTFOSG5reDEyYVp5WkpDSEFVL3Y3cUllOVQydldyb1owcDlqM2JnbDRBaTB1MkVldHpTQXVESHhHYjFvS0xVOEhrSFFWOEZRd1dBRzlJNERRPT0K",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808516281"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_amd64.AppImage"
     },
     "linux-x86_64-deb": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1loYS80MmVOVThMaFQzejdYYXNoRnF5Ni9qMURDQUZsN21vVFdtR2d5VnpwTTB6Ujc2TVZsQzcyMDRQU3JXOEhRWlh2ZGpiekZOVFBXWlV2ZVU0dmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTI3CWZpbGU6UmVkaXNNRV82LjAuMV9hbWQ2NC5kZWIJdmVyc2lvbjo2LjAuMQpnOGxaemwvNU9TbDhMY3E5emlsUnlYRUtjNUc1dWdKNGp4S1hobjA5MHlORmdaNlRPNXI4b08vWXE0Z0lUcmJDYXUzZzREQ1RGR1NDYmZvK2Y2VXFDZz09Cg==",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808516174"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_amd64.deb"
     },
     "linux-x86_64-rpm": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1VGODlpRm1nMlZCdkFTb2JwcWp5NVNRZDN1K0xjbUptNXRMZWVKQkg1ZSsyUFA0dFVIUkliemxBVEY5cDlOSU1aNmJSeGdBeHdMYXJnTzJDY056dFFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTI3CWZpbGU6UmVkaXNNRS02LjAuMS0xLng4Nl82NC5ycG0JdmVyc2lvbjo2LjAuMQpQRzY4cHUrN3JqTUNaMkJJWTFtVXgrVThoNU5rdXhzOTVCOXlwYlk0TWJ4ZU9ROStUT3dnQW5pZFlFZjFLa0R6WEp3YVdyd2lZRGNHeE9xUGJTYjNBdz09Cg==",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808516241"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME-6.0.1-1.x86_64.rpm"
     },
     "darwin-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL2NDb2tFSVRreFRVMjkreFp4NkxJNTZ6UjVxM2RhVWFpeCtCMWp3V0tudUNjVy80czMvaVhOZi90UnR1NmcyV01WdFhMa1BoczJ0a2NHdUdkUlpiV1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTY1CWZpbGU6UmVkaXNNRS5hcHAudGFyLmd6CXZlcnNpb246Ni4wLjEKQktraWRUeEExVnNmYVJ2MDZSczZVSjBmY2FjbDN5aWpoS3Q1bFZpME5UWFFqM3VnUkRHTk1hdTh2OENwL2NPbDEzQkFqR3hyYzBiVk9WYkRMd3JYRFE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808517944"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_x64.app.tar.gz"
     },
     "darwin-x86_64-app": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL2NDb2tFSVRreFRVMjkreFp4NkxJNTZ6UjVxM2RhVWFpeCtCMWp3V0tudUNjVy80czMvaVhOZi90UnR1NmcyV01WdFhMa1BoczJ0a2NHdUdkUlpiV1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTY1CWZpbGU6UmVkaXNNRS5hcHAudGFyLmd6CXZlcnNpb246Ni4wLjEKQktraWRUeEExVnNmYVJ2MDZSczZVSjBmY2FjbDN5aWpoS3Q1bFZpME5UWFFqM3VnUkRHTk1hdTh2OENwL2NPbDEzQkFqR3hyYzBiVk9WYkRMd3JYRFE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808517944"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_x64.app.tar.gz"
     },
     "darwin-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1hyR1IwZ2pHQkh6QVB4VXBWVzd6RzVVQUc3T0RsMGdPVGxQNUYwUnpFZXI0QTZwb3FSTktST0poM1hpV29SOElrakIwbldLSHEvVUJoTG8wWS9DQ3dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTk3CWZpbGU6UmVkaXNNRS5hcHAudGFyLmd6CXZlcnNpb246Ni4wLjEKa09QZTZmMkhrTDdnenV4eUUrM0Z5d1hXeUJ2bXJ4dWlSbXpOMzRwQ3gxM1h2d2JKdW81UStVQVFWRmx0TTVSMkpEbGtQeGZVcDV3OER3SDhiYi8zQWc9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808519515"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_aarch64.app.tar.gz"
     },
     "darwin-aarch64-app": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1hyR1IwZ2pHQkh6QVB4VXBWVzd6RzVVQUc3T0RsMGdPVGxQNUYwUnpFZXI0QTZwb3FSTktST0poM1hpV29SOElrakIwbldLSHEvVUJoTG8wWS9DQ3dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NTk3CWZpbGU6UmVkaXNNRS5hcHAudGFyLmd6CXZlcnNpb246Ni4wLjEKa09QZTZmMkhrTDdnenV4eUUrM0Z5d1hXeUJ2bXJ4dWlSbXpOMzRwQ3gxM1h2d2JKdW81UStVQVFWRmx0TTVSMkpEbGtQeGZVcDV3OER3SDhiYi8zQWc9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808519515"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_aarch64.app.tar.gz"
     },
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1F3UVRRMHh5SmNvQkYwaUo5anF3R0I5SXJibzIxbi9OZmIxbFpLaTluYTZOTUxUWHg5MTN6MEZHaSsrTWtqaU5wMHZac21JMlNsMHppUWZlYmpuNGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NjUzCWZpbGU6UmVkaXNNRV82LjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246Ni4wLjEKT3dHREtaSnJaRWMxc1pWajFIcHp1SC9IazJROWhQN29ZZjZPOTZLNVJxS2VxeUIvVkRGY0d3YThWdHc5ZTYrajlsdTlzdnVuTWJldHNaWU5TQWJTQkE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808522074"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_x64-setup.exe"
     },
     "windows-x86_64-nsis": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1F3UVRRMHh5SmNvQkYwaUo5anF3R0I5SXJibzIxbi9OZmIxbFpLaTluYTZOTUxUWHg5MTN6MEZHaSsrTWtqaU5wMHZac21JMlNsMHppUWZlYmpuNGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NjUzCWZpbGU6UmVkaXNNRV82LjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246Ni4wLjEKT3dHREtaSnJaRWMxc1pWajFIcHp1SC9IazJROWhQN29ZZjZPOTZLNVJxS2VxeUIvVkRGY0d3YThWdHc5ZTYrajlsdTlzdnVuTWJldHNaWU5TQWJTQkE9PQo=",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808522074"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_x64-setup.exe"
     },
     "windows-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1VNakoyNjQ1OVc4NXVURENhb2c0WEVyMzJpQlJPdDhVZVJvQmNjSjRqV2pOUzZ4OGoyUjlmNlhmZ2VyOHN6UzBpMEZTSXZyNldROUZXOFZrdWxOZ3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NjU4CWZpbGU6UmVkaXNNRV82LjAuMV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjo2LjAuMQpRZU85eUZlaDhkdTUvUTZrMXlZVHYvNk1tYmxVS0s4UnFGbFdrRHpiaHhkYk9HU2swaUpQQ0tST0NVQmxKdytXTGJYYlMwWjhrdUNLaGRUQlgwa1hBQT09Cg==",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808522319"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_arm64-setup.exe"
     },
     "windows-aarch64-nsis": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMFViKzlOQXVhL1VNakoyNjQ1OVc4NXVURENhb2c0WEVyMzJpQlJPdDhVZVJvQmNjSjRqV2pOUzZ4OGoyUjlmNlhmZ2VyOHN6UzBpMEZTSXZyNldROUZXOFZrdWxOZ3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTU5NjU4CWZpbGU6UmVkaXNNRV82LjAuMV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjo2LjAuMQpRZU85eUZlaDhkdTUvUTZrMXlZVHYvNk1tYmxVS0s4UnFGbFdrRHpiaHhkYk9HU2swaUpQQ0tST0NVQmxKdytXTGJYYlMwWjhrdUNLaGRUQlgwa1hBQT09Cg==",
-      "url": "https://api.github.com/repos/hepengju/redis-me/releases/assets/808522319"
+      "url": "https://gitee.com/hepengju/redis-me/releases/download/v6.0.1/RedisME_6.0.1_arm64-setup.exe"
     }
   }
 }
