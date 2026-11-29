@@ -22,13 +22,11 @@
       The interface includes server info, a key browser, a terminal, memory analysis, slow log, command monitoring, and pub/sub.
       Connections can be grouped, and cluster commands can target one node or be broadcast.
     </p>
-  </description>
-  <description xml:lang="zh-Hans">
-    <p>
+    <p xml:lang="zh-Hans">
       RedisME 是一个非官方的 Redis / Valkey 桌面客户端。
       它是一个轻量的跨平台应用，用来连接服务器、浏览键和编辑值。
     </p>
-    <p>
+    <p xml:lang="zh-Hans">
       界面包含服务器信息、键值浏览、终端、内存分析、慢日志、命令监控和发布订阅。
       连接可以分组，集群命令可以指定节点，也可以广播。
     </p>
