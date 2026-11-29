@@ -97,5 +97,7 @@ jobs:
         with:
           files: RedisME_*_portable_*.zip
           tag_name: ${{ github.ref_name }}
+          # 必须保持草稿：否则这一步会提前发布 release，其他平台任务会因此新建重复草稿
+          draft: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
