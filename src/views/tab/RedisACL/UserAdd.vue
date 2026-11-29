@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // #region 导入
-// ACL 新增/编辑对话框：只负责表单 UI，form 数据与保存逻辑在 RedisACL.vue
+// ACL 新增/编辑对话框：只负责表单 UI，form 数据与保存逻辑在 RedisACL/index.vue
 import { Sortable, type SortableEvent } from 'sortablejs'
 import { computed, inject, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
