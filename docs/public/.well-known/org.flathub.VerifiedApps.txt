@@ -1,0 +1,2 @@
+# com.hepengju.RedisME
+# 上架后把 Flathub Developer Portal 给出的 token 写在下一行，本文件需一直保留。
