@@ -136,7 +136,7 @@ const configColumns = computed<MeColumn<ConfigTableRow>[]>(() => [
 
 // #region 配置文件加载
 // 构建期枚举 assets/conf/*.conf：增删文件后下拉列表自动同步，无需再维护版本常量
-const confModules = import.meta.glob('../../../assets/conf/*.conf', {
+const confModules = import.meta.glob('../../assets/conf/*.conf', {
   query: '?raw',
   import: 'default',
 }) as Record<string, () => Promise<string>>
