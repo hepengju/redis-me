@@ -1,5 +1,16 @@
 # 6.x 更新日志
 
+## v6.0.1 <span class="changelog-date">2026-11-30</span>
+
+### ✨ 新增优化
+
+- 连接: Unix 套接字路径支持 **选择文件**
+- 分发: Linux 尝试上架 **Snap** / **Flathub** 应用商店
+
+### 🐞 修复问题
+
+- 修复运行配置的 **参考配置** 版本列表为空的问题
+
 ## [v6.0.0 - 工作台](https://mp.weixin.qq.com/s/3PJszHk_5N-LWlCFDOYK7Q) <span class="changelog-date">2026-11-27</span>
 
 ### ✨ 新增优化

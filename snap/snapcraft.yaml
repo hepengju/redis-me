@@ -5,7 +5,7 @@
 name: redis-me
 title: RedisME
 base: core24
-version: '6.0.0' # 与 package.json 保持一致
+version: '6.0.1' # 与 package.json 保持一致
 summary: Redis / Valkey desktop client
 description: |
   RedisME is a desktop GUI for Redis and Valkey.

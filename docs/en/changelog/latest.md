@@ -1,5 +1,16 @@
 # 6.x Changelog
 
+## v6.0.1 <span class="changelog-date">2026-11-30</span>
+
+### ✨ Improvements
+
+- Connection: the Unix socket path supports **file selection**
+- Distribution: Linux is trying to list on the **Snap** / **Flathub** app stores
+
+### 🐞 Bug Fixes
+
+- Fixed the empty **reference config** version list in Runtime Config
+
 ## [v6.0.0 - Workbench](https://mp.weixin.qq.com/s/3PJszHk_5N-LWlCFDOYK7Q) <span class="changelog-date">2026-11-27</span>
 
 ### ✨ Improvements
