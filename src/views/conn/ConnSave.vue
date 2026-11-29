@@ -99,9 +99,12 @@ const canDial = computed(() =>
 )
 
 const rules = {
+  // 地址行标了 required。规则自身也带 required，否则 Element Plus 会再补一条无文案规则，
+  // 输入变更（退格清空）时显示英文 "host/socketPath is required"，失焦才是下面的中文。
   host: [
     {
-      trigger: 'blur',
+      required: true,
+      trigger: ['blur', 'change'],
       validator: (
         _rule: FormItemRule,
         value: unknown,
@@ -127,6 +130,22 @@ const rules = {
   ],
   socketPath: [
     {
+      required: true,
+      trigger: ['blur', 'change'],
+      validator: (
+        _rule: FormItemRule,
+        value: unknown,
+        callback: (error?: string | Error) => void,
+      ) => {
+        if (!isUnix.value) {
+          callback()
+          return
+        }
+        if (!String(value ?? '').trim()) callback(new Error(t('conn.socketPathRequired')))
+        else callback()
+      },
+    },
+    {
       trigger: 'blur',
       validator: (
         _rule: FormItemRule,
@@ -138,8 +157,7 @@ const rules = {
           return
         }
         const path = String(value ?? '').trim()
-        if (!path) callback(new Error(t('conn.socketPathRequired')))
-        else if (!path.startsWith('/')) callback(new Error(t('conn.socketPathAbs')))
+        if (path && !path.startsWith('/')) callback(new Error(t('conn.socketPathAbs')))
         else callback()
       },
     },
@@ -718,9 +736,9 @@ function applyAdvanced() {
                 { label: 'Unix', value: 'unix' },
               ]"
               @change="onNetworkChange" />
-            <el-input
+            <me-file-input
               v-if="isUnix"
-              v-model.trim="form.socketPath"
+              v-model="form.socketPath"
               placeholder="/var/run/redis/redis.sock"
               clearable
               @paste="onHostPaste" />
