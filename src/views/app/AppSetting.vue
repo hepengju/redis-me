@@ -2,6 +2,7 @@
 // #region 导入
 import { getVersion } from '@tauri-apps/api/app'
 import { appConfigDir, appLogDir } from '@tauri-apps/api/path'
+import { mkdir } from '@tauri-apps/plugin-fs'
 import { openPath } from '@tauri-apps/plugin-opener'
 import { getSystemFonts } from 'tauri-plugin-system-fonts-api'
 import { computed, inject, ref } from 'vue'
@@ -209,16 +210,24 @@ const dirList = computed(() => [
   { value: 'app' as const, label: t('setting.appDir') },
   { value: 'log' as const, label: t('setting.logDir') },
 ])
+// Linux 上配置在 ~/.config、日志在 ~/.local 下。opener 的 `**` 通配默认不匹配以点开头的目录名，
+// 能力文件里要单独放行 $APPCONFIG / $APPLOG，否则点了没反应；应用目录一般没有点目录，所以原来就能打开。
 async function openDir(dirType: 'config' | 'app' | 'log') {
-  let dir = ''
-  if (dirType === 'config') {
-    dir = await appConfigDir()
-  } else if (dirType === 'app') {
-    dir = await meCommands.appDir()
-  } else {
-    dir = await appLogDir()
+  try {
+    let dir = ''
+    if (dirType === 'config') {
+      dir = await appConfigDir()
+    } else if (dirType === 'app') {
+      dir = await meCommands.appDir()
+    } else {
+      dir = await appLogDir()
+    }
+    // 目录还没生成时，Linux 的 xdg-open 会直接失败
+    if (dirType !== 'app') await mkdir(dir, { recursive: true })
+    await openPath(dir)
+  } catch (e) {
+    meErr(e)
   }
-  await openPath(dir)
 }
 
 async function resetWindowSize() {
