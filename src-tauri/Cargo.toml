@@ -15,13 +15,11 @@ name = "redis_me_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-# Windows 测试清单绕过见 build.rs / windows-app-manifest.xml。
-# 升到 tauri-build >= 2.8.0（https://github.com/tauri-apps/tauri/pull/16320）时一并删掉。
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 # tauri默认依赖
-tauri = { version = "2", features = ["unstable"] }
+tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-log = "2"
 
 serde = { version = "1", features = ["derive"] }
@@ -61,7 +59,9 @@ x509-parser = "0.18"
 # SSH 隧道支持（使用 russh 支持现代密钥格式）
 russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }
 tokio = { version = "1", features = ["full"] }
-tauri-plugin-dialog = "2"
+# 关掉 gtk3：Tauri 2.13 链 gtk-sys 0.19，插件默认的 rfd 0.17 还链 0.18，links = gtk-3 冲突。
+# Linux 文件框改走 xdg-desktop-portal。rfd 0.18 进插件后再开回 gtk3。
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-opener = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-store = "2"
