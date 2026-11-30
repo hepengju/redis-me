@@ -37,7 +37,7 @@ async function openDialog(): Promise<void> {
 }
 </script>
 <template>
-  <el-input v-bind="$attrs" v-model="model">
+  <el-input v-bind="$attrs" v-model="model" clearable>
     <template #append>
       <el-button type="primary" @click="openDialog">...</el-button>
     </template>

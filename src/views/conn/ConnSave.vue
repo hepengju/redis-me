@@ -740,7 +740,6 @@ function applyAdvanced() {
               v-if="isUnix"
               v-model="form.socketPath"
               placeholder="/var/run/redis/redis.sock"
-              clearable
               @paste="onHostPaste" />
             <el-input
               v-else
