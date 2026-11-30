@@ -2,7 +2,8 @@ import { defineAdditionalConfig } from 'vitepress'
 
 export default defineAdditionalConfig({
   lang: 'en-US',
-  description: 'RedisME Official Website',
+  description:
+    'Open-source, lightweight Redis desktop client for Windows, macOS, and Linux, built with Tauri. Standalone, cluster, and sentinel. Strings, JSON, search, time series, and vectors, plus a workbench, config diff, memory analysis, slowlog, monitor, and charts.',
   themeConfig: {
     nav: nav(),
     sidebar: {

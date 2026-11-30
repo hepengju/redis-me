@@ -2,7 +2,8 @@ import { defineAdditionalConfig } from 'vitepress'
 
 export default defineAdditionalConfig({
   lang: 'zh-Hans',
-  description: 'RedisME 官方站点',
+  description:
+    '开源轻量的跨平台 Redis 桌面客户端，基于 Tauri，支持 Windows、macOS、Linux。可连单机、集群和哨兵。键值涵盖字符串、JSON、搜索、时序和向量，并提供工作台、配置比对、内存分析、慢日志、监控与图表。',
   themeConfig: {
     nav: nav(),
     sidebar: {

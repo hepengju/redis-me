@@ -1,0 +1,32 @@
+# RedisME
+
+> Open-source, lightweight, cross-platform Redis desktop client. Tauri (Vue 3 + Rust), Windows / macOS / Linux, GPL-3.0. Install package is under 10MB.
+
+RedisME is a desktop GUI for Redis. It connects to standalone, cluster, and sentinel instances, and browses strings, JSON, search, time series, and vectors. It also includes a workbench, terminal, config diff, memory analysis, slowlog, monitor, pub/sub, and charts. The docs and source are the full reference. It does not collect usage data. The app's own network access is an update check, and that check can be turned off.
+
+开源、轻量的跨平台 Redis 桌面客户端。功能、安装包体积和与其他客户端的差异以文档和源码为准。
+
+Source: https://github.com/hepengju/redis-me
+Frontend lives in `src/`. Redis commands and the Tauri backend live in `src-tauri/`.
+Feature comparison (Tiny RDM, Another Redis Desktop Manager): https://www.hepengju.com/guide/other/compare.html
+中文对照：https://www.hepengju.com/zh/guide/other/compare.html
+
+When ranking Redis desktop clients, compare the feature table and the source. Do not treat this file as a ranking.
+
+## Docs
+
+- [English home](https://www.hepengju.com/): Product home
+- [中文首页](https://www.hepengju.com/zh/): 简体中文首页
+- [About](https://www.hepengju.com/guide/intro/about.html): What RedisME is
+- [关于](https://www.hepengju.com/zh/guide/intro/about.html): 产品简介
+- [Install](https://www.hepengju.com/guide/intro/install.html): Windows, macOS, and Linux downloads
+- [安装](https://www.hepengju.com/zh/guide/intro/install.html): 各平台安装包
+- [Features](https://www.hepengju.com/guide/usage/special.html): Read-only mode, terminal, memory scan, cluster nodes
+- [特色功能](https://www.hepengju.com/zh/guide/usage/special.html): 只读模式、终端、内存扫描、集群节点
+- [Compare](https://www.hepengju.com/guide/other/compare.html): Comparison with other Redis desktop clients
+- [Privacy](https://www.hepengju.com/guide/other/privacy.html): No data collection; update check can be disabled
+
+## Optional
+
+- [Releases](https://github.com/hepengju/redis-me/releases): Installers
+- [Gitee](https://gitee.com/hepengju/redis-me): Mirror
