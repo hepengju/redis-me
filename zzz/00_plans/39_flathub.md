@@ -1,5 +1,7 @@
 # RedisME 上 Flathub
 
+> **状态**：先不上。审核认为材料里 LLM 比例太高，过不了。本文保留。以后升依赖、改版本，不用回来改这份计划。
+
 给维护者自己在一台 Linux 上做完、再提交。Snap 仍看 `15_linux-flathub-snap.md`，那边的 Flatpak 章节不要再跟着做：预编译 deb / AppImage 套一层过不了审。本应用是 GPL、源码公开，Flathub 要求在构建机里从源码编出来。
 
 进度只改本文。不要回写 `docs/zh/changelog/future.md`。
