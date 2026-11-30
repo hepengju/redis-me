@@ -65,7 +65,7 @@ function sidebarGuide() {
     {
       text: 'Other',
       items: [
-        { text: 'RDM Compare', link: '/other/compare' },
+        { text: 'Client Comparison', link: '/other/compare' },
         { text: 'Privacy Policy', link: '/other/privacy' },
       ],
     },
