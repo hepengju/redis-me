@@ -13,12 +13,15 @@ A modern, lightweight, cross-platform Redis desktop manager.
 ## Special Features
 
 - Dynamic switching between read-only/writable modes
-- Terminal command prompts and detailed explanations
-- Highlighting and detailed explanations of info fields
-- Configuration field comparison, detailed explanations, and default value references
-- Fine-grained memory scan parameter configuration for quick memory issue troubleshooting
-- Terminal command execution with automatic broadcasting to multiple nodes in a cluster
-- Cluster operations can specify nodes
+- Rich and powerful cluster features
+- ACL user management UI
+- Detailed explanations of info, commands, and config
+- Redis/Valkey docs that follow the current content
+- Config field comparison and default value reference
+- Real-time charts of runtime metrics
+- Adjustable scan granularity for memory analysis
+- Favorite folders and keys
+- Direct key transfer between connections
 
 ## WeChat Official Account
 
