@@ -225,13 +225,6 @@
   padding: 18px;
 }
 
-/* 软件截图页：search.png 保持正方形 */
-img[src$='/search.png'],
-img[src='search.png'] {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-}
-
 /* 更新日志日期：版本标题同行弱 chip */
 .vp-doc h2 .changelog-date {
   display: inline-block;
