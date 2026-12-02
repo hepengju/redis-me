@@ -611,7 +611,7 @@ watch(visible, open => {
 
 .acl-form {
   // 用户/密码行右侧区域统一宽度，保证两行输入框对齐（密码行右侧为 GenPass + 复制）
-  --field-inline-trail-width: 9.5rem;
+  --field-inline-trail-width: 10rem;
 }
 
 .field-inline-trail {
@@ -620,6 +620,16 @@ watch(visible, open => {
   justify-content: flex-end;
   flex: 0 0 var(--field-inline-trail-width);
   width: var(--field-inline-trail-width);
+}
+
+// el-button-group 横向用 float，宽度不够时复制按钮会掉到下一行
+.field-inline-trail :deep(.el-button-group) {
+  display: inline-flex;
+  flex-wrap: nowrap;
+}
+
+.field-inline-trail :deep(.el-button-group > .el-button) {
+  float: none;
 }
 
 .field-inline-action {
