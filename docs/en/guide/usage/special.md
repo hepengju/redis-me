@@ -12,6 +12,8 @@
 4. Switch when needed: after checking the key and its TTL, click the lock to edit, then lock it again.
 5. Terminal: read-only commands still run. Other commands are stopped with a notice that the session is read-only.
 
+![readonly](../../../public/images/special/readonly.png)
+
 ## Rich and powerful cluster features
 
 **Scenarios:**
@@ -40,6 +42,8 @@
 9. The key view shows the hash slot and node, so you can see which node the open key is on.
 10. Runtime charts draw the masters together by default. Click a legend entry to show or hide it.
 
+![cluster](../../../public/images/special/cluster.png)
+
 ## ACL user management UI
 
 **Scenarios:**
@@ -58,6 +62,8 @@
 4. On Redis/Valkey 7.0 or later, `ACL DRYRUN` tries a command. ACL Log shows the denied user and the reason.
 5. `ACL SAVE` writes the current rules to the config file so they remain after a restart. `ACL LOAD` reloads them from the file.
 
+![acl](../../../public/images/special/acl.png)
+
 ## Detailed explanations of info, commands, and config
 
 **Scenarios:**
@@ -72,6 +78,8 @@
 2. The command list shows the group, syntax, summary, version, and whether the command is read-only. Typing a command also shows its usage.
 3. The config page explains each setting, and you can filter by setting name or explanation.
 
+![tip](../../../public/images/special/tip.png)
+
 ## Redis/Valkey docs that follow the current content
 
 **Scenarios:**
@@ -83,6 +91,8 @@
 
 1. Info, config, commands, clients, slow log, monitor, pub/sub, keyspace notifications, ACL, search, and similar pages have a docs entry that opens the page for the current topic. In the command list, click a command name to open that command's page.
 2. Choose Redis or Valkey. In the Chinese UI, Redis Chinese and Valkey Chinese are also available. A site is hidden when it has no page for that topic.
+
+![website](../../../public/images/special/website.png)
 
 ## Config field comparison and default value reference
 
@@ -96,6 +106,8 @@
 1. The config page can show only settings that differ from the defaults, with those rows marked.
 2. Default config files for the main Redis and Valkey versions are built in and can be opened directly.
 
+![config](../../../public/images/special/config.png)
+
 ## Real-time charts of runtime metrics
 
 **Scenarios:**
@@ -107,6 +119,8 @@
 
 1. By default the charts draw commands per second, used memory, and network in and out, and refresh automatically.
 2. Key count, client connections, cache hit rate, total connections, and total commands can be added. Refresh interval, retention time, and maximum points are adjustable.
+
+![chart](../../../public/images/special/chart.png)
 
 ## Adjustable scan granularity for memory analysis
 
@@ -120,6 +134,8 @@
 1. Set how many keys each scan round takes and how long to sleep between rounds. A scan can be paused, resumed, or stopped.
 2. Set a size threshold and a key-name match. Keys that meet the threshold appear in the table as the scan runs.
 
+![memory](../../../public/images/special/memory.png)
+
 ## Favorite folders and keys
 
 **Scenarios:**
@@ -132,6 +148,8 @@
 1. Keys can be favorited and listed together in favorite mode. Terminal completion can use these keys.
 2. Right-click a folder to favorite it. Favorite mode can search folders and keys.
 
+![favorite](../../../public/images/special/favorite.png)
+
 ## Direct key transfer between connections
 
 **Scenarios:**
@@ -143,3 +161,5 @@
 
 1. Choose the source connection, target connection, and databases, then transfer by pattern or by the selected keys. On conflict, skip or overwrite. On error, continue or stop.
 2. A raw copy uses `DUMP` and `RESTORE` and keeps the internal encoding. Writing by type rebuilds keys with `SET`, `HSET`, and similar commands, which is more reliable across versions.
+
+![transfer](../../../public/images/special/transfer.png)
