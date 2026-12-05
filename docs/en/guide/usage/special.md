@@ -1,5 +1,7 @@
 # Special Features
 
+RedisME is a distinctive modern RDM, built around the real scenarios and pain points of development and operations.
+
 ## Dynamic switching between read-only/writable modes
 
 **Scenario:** Viewing or changing data in production, where a mistake can have serious consequences
