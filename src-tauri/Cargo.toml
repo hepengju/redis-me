@@ -25,8 +25,8 @@ tauri-plugin-log = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# redis-me-rs 1.8.3 起支持 TLS SNI。path 指向旁边的 redis-rs，发布到 crates.io 后去掉 path。
-redis = { package = "redis-me-rs", version = "1.8.3", path = "../../redis-rs/redis", features = [
+# redis-me-rs 基线 1.8.4，含 TLS SNI。path 指向旁边的 redis-rs，发布到 crates.io 后去掉 path。
+redis = { package = "redis-me-rs", version = "1.8.4", path = "../../redis-rs/redis", features = [
   "acl",
   "cluster",
   "sentinel",
