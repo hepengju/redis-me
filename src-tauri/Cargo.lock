@@ -4050,6 +4050,8 @@ dependencies = [
 [[package]]
 name = "redis-me-rs"
 version = "1.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "035ff5a13efae76e560e45f4c172f06a52142e31c26915534f5ac90b9d2f73a3"
 dependencies = [
  "arcstr",
  "combine",
