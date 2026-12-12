@@ -15,6 +15,12 @@ export const DEFAULT_SSH_OPTION = {
   passphrase: '', // 私钥密码
 }
 
+/**
+ * SSL 默认值。insecure 缺省 true：旧连接没有该字段，仍按原先「勾了 SSL 就跳过证书校验」。
+ * 显式 false 表示要校验证书，不要在合并时盖掉。
+ */
+export const DEFAULT_SSL_OPTION = { key: '', cert: '', ca: '', insecure: true, sni: '' }
+
 /** 代理默认值；勾选后默认系统模式便于立刻检测；系统模式不使用这些 host/port（每次建连实时检测） */
 export const DEFAULT_PROXY_OPTION = {
   proxyMode: 'system',
@@ -30,6 +36,7 @@ export const DEFAULT_PROXY_OPTION = {
  * - v1.6.0: 补充哨兵模式属性，迁移 masterName/masterUsername/masterPassword → sentinelOption
  * - v2.5.0: 补充 meta 属性，处理 group 字段
  * - v2.7.0: 补充 SSH 属性
+ * - SSL：旧连接缺 insecure 时默认 true
  */
 export function checkConnList(connList: ConnFromStore[]): void {
   connList.forEach(conn => {
@@ -105,6 +112,14 @@ export function checkConnList(connList: ConnFromStore[]): void {
     const poObj = po && typeof po === 'object' && !Array.isArray(po) ? po : {}
     conn.proxyOption = { ...DEFAULT_PROXY_OPTION, ...poObj }
     if (!conn.proxyOption.port) conn.proxyOption.port = DEFAULT_PROXY_OPTION.port
+
+    // SSL：旧连接只有证书路径。insecure 缺省 true，显式 false 保留。
+    const rawSsl = conn.sslOption
+    const sslObj = rawSsl && typeof rawSsl === 'object' && !Array.isArray(rawSsl) ? rawSsl : {}
+    conn.sslOption = { ...DEFAULT_SSL_OPTION, ...sslObj }
+    if (typeof conn.sslOption.insecure !== 'boolean') conn.sslOption.insecure = true
+    if (typeof conn.sslOption.sni !== 'string') conn.sslOption.sni = ''
+    else conn.sslOption.sni = conn.sslOption.sni.trim()
 
     // Unix 套接字：旧连接没有这两个字段，缺省当 TCP
     conn.network =

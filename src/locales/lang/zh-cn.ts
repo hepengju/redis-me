@@ -219,6 +219,7 @@ export default {
 
     // 新增编辑
     labelWidth: '60',
+    sslLabelWidth: '76',
     dialogWidth: '600',
     addConn: '新增连接',
     editConn: '编辑连接',
@@ -240,6 +241,13 @@ export default {
       certHint: 'PEM格式公钥文件 (Cert)',
       keyHint: 'PEM格式私钥文件 (Key)',
       caHint: 'PEM格式授权文件 (CA)',
+      insecure: '允许不安全连接',
+      insecureTip:
+        '不校验服务端证书和主机名。自签证书、或用 IP 连接时需要勾选。<br/>需要校验时取消勾选，此时使用系统信任库和上面的 CA。',
+      sni: '服务器名',
+      sniHint: '证书上的域名 (SNI)，留空则用主机',
+      sniTip:
+        'TLS 握手时发给服务端的名字（SNI）。连接地址和证书域名不一致时填写，例如用 IP 连接、证书签给域名。留空则用上面的主机。',
     },
     sentinel: '哨兵',
     sentinelConfig: '哨兵配置',

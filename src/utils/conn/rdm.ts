@@ -10,7 +10,7 @@ import { parse as parseYaml } from 'yaml'
 import type { UiConn } from '@/types/me-interface'
 import { meJsonParse } from '@/utils/app/util'
 import { setConnGroup } from '@/utils/conn'
-import { DEFAULT_PROXY_OPTION } from '@/utils/conn/conn-compat'
+import { DEFAULT_PROXY_OPTION, DEFAULT_SSL_OPTION } from '@/utils/conn/conn-compat'
 
 // #region 错误与来源标识
 
@@ -68,7 +68,7 @@ function emptyConn(overrides: Partial<UiConn>): UiConn {
     db: 0,
     cluster: false,
     ssl: false,
-    sslOption: { key: '', cert: '', ca: '' },
+    sslOption: { ...DEFAULT_SSL_OPTION },
     sentinel: false,
     sentinelOption: { masterName: '', masterUsername: '', masterPassword: '' },
     ssh: false,
@@ -202,7 +202,7 @@ interface AnotherRdmSslOptionsJson {
   cert?: unknown
   /** 原始：CA 证书路径。→ RedisME：`UiConn.sslOption.ca` */
   ca?: unknown
-  /** 原始：TLS SNI servername（另存字段，导入未映射）。→ RedisME：无直接字段 */
+  /** 原始：TLS SNI servername。→ RedisME：`sslOption.sni`（空则用主机） */
   servername?: unknown
   keybookmark?: unknown
   cabookmark?: unknown
@@ -366,9 +366,13 @@ function anotherItemToUiConn(raw: unknown, groupsById: Map<string, string>): UiC
     readonly: !!o.connectionReadOnly,
     color: typeof o.color === 'string' ? o.color : undefined,
     ssl: sslOn,
-    sslOption: sslOpt
-      ? { key: asStr(sslOpt.key), cert: asStr(sslOpt.cert), ca: asStr(sslOpt.ca) }
-      : { key: '', cert: '', ca: '' },
+    sslOption: {
+      ...DEFAULT_SSL_OPTION,
+      key: sslOpt ? asStr(sslOpt.key) : '',
+      cert: sslOpt ? asStr(sslOpt.cert) : '',
+      ca: sslOpt ? asStr(sslOpt.ca) : '',
+      sni: sslOpt ? asStr(sslOpt.servername).trim() : '',
+    },
     sentinel: sentinelOn,
     sentinelOption: {
       masterName,
@@ -448,7 +452,10 @@ interface TinyRdmSslYaml {
   /** 原始：CA 路径。→ RedisME：`UiConn.sslOption.ca` */
   caFile?: unknown
   cafile?: unknown
+  /** 原始：跳过证书校验。→ RedisME：`sslOption.insecure`（缺省 true） */
   allowInsecure?: unknown
+  allow_insecure?: unknown
+  /** 原始：TLS SNI。→ RedisME：`sslOption.sni` */
   sni?: unknown
 }
 
@@ -530,6 +537,13 @@ function tinySslOn(ssl: TinyRdmSslYaml | undefined): boolean {
   return !!(ssl && ssl.enable)
 }
 
+/** TinyRDM 新建连接默认勾选允许不安全；只有显式 false 才关掉。 */
+function tinyAllowInsecure(ssl: TinyRaw | undefined): boolean {
+  if (!ssl) return true
+  const v = ssl.allowInsecure ?? ssl.allow_insecure
+  return typeof v === 'boolean' ? v : true
+}
+
 function tinySshOn(ssh: TinyRdmSshYaml | undefined): boolean {
   return !!(ssh && ssh.enable)
 }
@@ -587,13 +601,14 @@ function mapTinyItemToUiConn(o: TinyRaw): UiConn | 'skip-unix' {
     cluster: tinyClusterOn(o),
     color: getStr(o, 'mark_color', 'markColor') || undefined,
     ssl: sslOn,
-    sslOption: sslRec
-      ? {
-          key: getStr(sslRec, 'keyFile', 'keyfile'),
-          cert: getStr(sslRec, 'certFile', 'certfile'),
-          ca: getStr(sslRec, 'caFile', 'cafile'),
-        }
-      : { key: '', cert: '', ca: '' },
+    sslOption: {
+      ...DEFAULT_SSL_OPTION,
+      key: sslRec ? getStr(sslRec, 'keyFile', 'keyfile') : '',
+      cert: sslRec ? getStr(sslRec, 'certFile', 'certfile') : '',
+      ca: sslRec ? getStr(sslRec, 'caFile', 'cafile') : '',
+      insecure: tinyAllowInsecure(sslRec),
+      sni: sslRec ? getStr(sslRec, 'sni') : '',
+    },
     sentinel: sentinelOn,
     sentinelOption: sentinelOn
       ? {
@@ -794,7 +809,7 @@ function insightItemToUiConn(raw: unknown): UiConn {
     db: parseDb(o.db),
     cluster: clusterOn,
     ssl: tlsOn,
-    sslOption: { key: '', cert: '', ca: '' },
+    sslOption: { ...DEFAULT_SSL_OPTION },
     sentinel: sentinelOn,
     sentinelOption: sentinelOn
       ? {

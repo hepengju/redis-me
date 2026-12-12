@@ -32,7 +32,7 @@ import {
   setConnUiMode,
   type ConnProtocol,
 } from '@/utils/conn'
-import { DEFAULT_PROXY_OPTION } from '@/utils/conn/conn-compat'
+import { DEFAULT_PROXY_OPTION, DEFAULT_SSL_OPTION } from '@/utils/conn/conn-compat'
 const { t } = useI18n()
 // #endregion
 
@@ -64,7 +64,7 @@ const form = reactive({
 
   // SSL连接
   ssl: false,
-  sslOption: { key: '', cert: '', ca: '' },
+  sslOption: { ...DEFAULT_SSL_OPTION },
 
   // 哨兵模式
   sentinel: false,
@@ -323,6 +323,9 @@ function open(modeValue: 'add' | 'edit', data?: UiConn) {
     }
     form.proxy = !!form.proxy
     form.proxyOption = { ...DEFAULT_PROXY_OPTION, ...form.proxyOption }
+    form.sslOption = { ...DEFAULT_SSL_OPTION, ...form.sslOption }
+    if (typeof form.sslOption.insecure !== 'boolean') form.sslOption.insecure = true
+    form.sslOption.sni = typeof form.sslOption.sni === 'string' ? form.sslOption.sni.trim() : ''
   }
 }
 
@@ -913,16 +916,43 @@ function applyAdvanced() {
       <!-- SSL加密 -->
       <div v-show="form.ssl">
         <el-divider content-position="left">{{ t('conn.ssl') }}</el-divider>
-        <el-form-item :label="t('conn.sslOption.cert')">
+        <!-- SSL 标签列单独加宽，避免把上面表单的列宽撑开 -->
+        <el-form-item :label="t('conn.sslOption.cert')" :label-width="t('conn.sslLabelWidth')">
           <me-file-input
             v-model="form.sslOption.cert"
             :placeholder="t('conn.sslOption.certHint')" />
         </el-form-item>
-        <el-form-item :label="t('conn.sslOption.key')">
+        <el-form-item :label="t('conn.sslOption.key')" :label-width="t('conn.sslLabelWidth')">
           <me-file-input v-model="form.sslOption.key" :placeholder="t('conn.sslOption.keyHint')" />
         </el-form-item>
-        <el-form-item :label="t('conn.sslOption.ca')">
+        <el-form-item :label="t('conn.sslOption.ca')" :label-width="t('conn.sslLabelWidth')">
           <me-file-input v-model="form.sslOption.ca" :placeholder="t('conn.sslOption.caHint')" />
+        </el-form-item>
+        <el-form-item :label-width="t('conn.sslLabelWidth')">
+          <template #label>
+            <el-tooltip
+              placement="top"
+              raw-content
+              :show-after="tipShowAfter"
+              :content="t('conn.sslOption.sniTip')">
+              <span>{{ t('conn.sslOption.sni') }}</span>
+            </el-tooltip>
+          </template>
+          <div class="conn-ssl-sni">
+            <el-input
+              v-model.trim="form.sslOption.sni"
+              :placeholder="t('conn.sslOption.sniHint')"
+              clearable />
+            <el-checkbox v-model="form.sslOption.insecure">
+              <el-tooltip
+                placement="top"
+                raw-content
+                :show-after="tipShowAfter"
+                :content="t('conn.sslOption.insecureTip')">
+                <span>{{ t('conn.sslOption.insecure') }}</span>
+              </el-tooltip>
+            </el-checkbox>
+          </div>
         </el-form-item>
       </div>
 
@@ -1321,6 +1351,22 @@ function applyAdvanced() {
   color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.conn-ssl-sni {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.conn-ssl-sni .el-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.conn-ssl-sni .el-checkbox {
+  flex-shrink: 0;
 }
 
 .conn-proxy-addr-wrap {

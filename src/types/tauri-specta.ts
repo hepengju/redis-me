@@ -237,7 +237,7 @@ export type ConnConfig_Deserialize = {
 	db: number,
 	cluster: boolean,
 	ssl: boolean,
-	sslOption: SslOption,
+	sslOption: SslOption_Deserialize,
 	sentinel: boolean,
 	sentinelOption: SentinelOption,
 	ssh: boolean,
@@ -259,7 +259,7 @@ export type ConnConfig_Serialize = {
 	db: number,
 	cluster: boolean,
 	ssl: boolean,
-	sslOption: SslOption,
+	sslOption: SslOption_Serialize,
 	sentinel: boolean,
 	sentinelOption: SentinelOption,
 	ssh: boolean,
@@ -1387,10 +1387,26 @@ export type SshOption = {
 	passphrase: string,
 };
 
-export type SslOption = {
+export type SslOption = SslOption_Serialize | SslOption_Deserialize;
+
+export type SslOption_Deserialize = {
 	key: string,
 	cert: string,
 	ca: string,
+	/**  跳过服务端证书与主机名校验。缺省 true：旧连接没这个字段时，仍是原先「勾了 SSL 就 #insecure」。 */
+	insecure?: boolean,
+	/**  TLS 握手报给服务端的名字。空串用连接主机。 */
+	sni?: string,
+};
+
+export type SslOption_Serialize = {
+	key: string,
+	cert: string,
+	ca: string,
+	/**  跳过服务端证书与主机名校验。缺省 true：旧连接没这个字段时，仍是原先「勾了 SSL 就 #insecure」。 */
+	insecure: boolean,
+	/**  TLS 握手报给服务端的名字。空串用连接主机。 */
+	sni: string,
 };
 
 export type SystemProxyDetect = {

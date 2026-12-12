@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import type { ConnFromStore } from '@/utils/conn/conn-compat'
-import { DEFAULT_PROXY_OPTION, DEFAULT_SSH_OPTION, checkConnList } from '@/utils/conn/conn-compat'
+import {
+  DEFAULT_PROXY_OPTION,
+  DEFAULT_SSH_OPTION,
+  DEFAULT_SSL_OPTION,
+  checkConnList,
+} from '@/utils/conn/conn-compat'
 
 function run(conn: Record<string, unknown>): ConnFromStore {
   const list = [conn as ConnFromStore]
@@ -20,6 +25,14 @@ describe('checkConnList', () => {
     expect(conn.proxy).toBe(false)
     expect(conn.proxyOption).toEqual(DEFAULT_PROXY_OPTION)
     expect(conn.db).toBe(0)
+    expect(conn.sslOption).toEqual(DEFAULT_SSL_OPTION)
+  })
+
+  it('旧 SSL 缺 insecure 时默认允许不安全连接，显式 false 保留', () => {
+    const legacy = run({ ssl: true, sslOption: { key: 'a', cert: 'b', ca: 'c' } })
+    expect(legacy.sslOption).toEqual({ key: 'a', cert: 'b', ca: 'c', insecure: true, sni: '' })
+    const strict = run({ sslOption: { key: '', cert: '', ca: '', insecure: false } })
+    expect(strict.sslOption?.insecure).toBe(false)
   })
 
   it('扁平哨兵字段迁进 sentinelOption 后删除；已有主名不覆盖', () => {

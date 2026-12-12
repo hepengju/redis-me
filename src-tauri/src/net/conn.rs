@@ -281,8 +281,13 @@ pub fn get_client_cluster(
         builder = builder.password(conf.password.clone());
     }
     if conf.ssl {
-        // 须 Insecure：Secure + danger_accept_invalid_hostnames 仍会 webpki 验服务端证，v1 报 UnsupportedCertVersion
-        builder = builder.tls(TlsMode::Insecure);
+        // 仅「允许不安全」走 Insecure。Secure 会 webpki 验服务端证，X.509 v1 会报 UnsupportedCertVersion。
+        let mode = if conf.ssl_option.insecure {
+            TlsMode::Insecure
+        } else {
+            TlsMode::Secure
+        };
+        builder = builder.tls(mode);
         let certs = get_tls_certs(conf.ssl_option.clone())?;
         if let Some(certs) = certs {
             builder = builder.certs(certs);
@@ -382,7 +387,7 @@ fn reject_unix_combo(conf: &ConnConfig) -> AnyResult<()> {
     Ok(())
 }
 
-/// 拼 redis-rs 用的连接 URL。裸 IPv6 加方括号；SSL 带 `#insecure`；RESP3 写在 query 里。
+/// 拼 redis-rs 用的连接 URL。裸 IPv6 加方括号；SSL 且允许不安全时带 `#insecure`；RESP3 写在 query 里。
 ///
 /// unix 且开了 SSH 时仍返回普通 `redis://` 占位地址：redis-rs 对 `unix://` 会丢掉 Dialer。
 /// 真正的远端路径在 `SshDialer` 上。
@@ -411,6 +416,13 @@ fn redis_tcp_url(conf: &ConnConfig, host: &str, port: u16) -> AnyResult<Url> {
     url.set_username(&conf.username).unwrap_or(());
     url.set_password(Some(&conf.password)).unwrap_or(());
     if conf.ssl {
+        let sni = conf.ssl_option.sni.trim();
+        if !sni.is_empty() {
+            // redis-me-rs 用查询参数 sni，TCP 仍连 host。
+            url.query_pairs_mut().append_pair("sni", sni);
+        }
+    }
+    if conf.ssl && conf.ssl_option.insecure {
         url.set_fragment(Some("insecure"));
     }
     if conf.is_resp3() {
@@ -865,7 +877,7 @@ fn apply_cluster_command_timeout(
     Ok(conn)
 }
 
-// 获取证书；v1 CA 不装入 trust store（已 #insecure，见 22_tls-x509-v1-compat.md）
+// 获取证书。v1 CA 装不进 rustls trust store，直接跳过（见 22_tls-x509-v1-compat.md）。
 fn get_tls_certs(ssl_option: SslOption) -> AnyResult<Option<TlsCertificates>> {
     if ssl_option.key.is_empty() && ssl_option.cert.is_empty() && ssl_option.ca.is_empty() {
         return Ok(None);
@@ -877,7 +889,11 @@ fn get_tls_certs(ssl_option: SslOption) -> AnyResult<Option<TlsCertificates>> {
     } else {
         let ca_bytes = fs::read(parse_path(&ssl_option.ca)).context("授权文件读取失败")?;
         if tls::is_x509_v1_pem(&ca_bytes) {
-            info!("TLS CA 为 X.509 v1，已跳过 trust store（连接已启用 insecure）");
+            // v1 装不进 rustls trust store。允许不安全时本来也不校验；要校验时这张 CA 不会生效。
+            info!(
+                "TLS CA 为 X.509 v1，已跳过 trust store（insecure={}）",
+                ssl_option.insecure
+            );
             None
         } else {
             Some(ca_bytes)
@@ -1053,7 +1069,7 @@ mod tests {
         assert!(!looks_like_tls_peer_error(&plaintext));
     }
 
-    /// 勾了 SSL 时用 rediss 并带 insecure；resp3 写进查询参数。
+    /// 勾了 SSL 且默认允许不安全时用 rediss 并带 insecure；resp3 写进查询参数。
     #[test]
     fn redis_url_ssl_and_resp3() {
         let mut conf = ConnConfig {
@@ -1073,6 +1089,43 @@ mod tests {
         assert_eq!(url.username(), "u");
         assert_eq!(url.fragment(), Some("insecure"));
         assert!(url.query().unwrap_or("").contains("protocol=resp3"));
+    }
+
+    /// 取消「允许不安全」后不再写 #insecure，交给 rustls 校验证书。
+    #[test]
+    fn redis_url_ssl_secure_omits_insecure_fragment() {
+        let conf = ConnConfig {
+            host: "127.0.0.1".into(),
+            port: 6379,
+            ssl: true,
+            ssl_option: SslOption {
+                insecure: false,
+                ..SslOption::default()
+            },
+            ..ConnConfig::default()
+        };
+        let url = redis_url(&conf).unwrap();
+        assert_eq!(url.scheme(), "rediss");
+        assert_eq!(url.fragment(), None);
+    }
+
+    /// 填了服务器名时写进查询参数，主机仍是连接地址。
+    #[test]
+    fn redis_url_ssl_sni_query() {
+        let conf = ConnConfig {
+            host: "10.0.0.8".into(),
+            port: 6379,
+            ssl: true,
+            ssl_option: SslOption {
+                sni: " redis.example.com ".into(),
+                ..SslOption::default()
+            },
+            ..ConnConfig::default()
+        };
+        let url = redis_url(&conf).unwrap();
+        assert_eq!(url.host_str(), Some("10.0.0.8"));
+        assert_eq!(url.fragment(), Some("insecure"));
+        assert!(url.query().unwrap_or("").contains("sni=redis.example.com"));
     }
 
     fn unix_conf(path: &str) -> ConnConfig {

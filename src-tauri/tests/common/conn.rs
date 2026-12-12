@@ -85,6 +85,8 @@ fn as_ssl(mut conf: ConnConfig) -> ConnConfig {
         cert: SSL_CERT.into(),
         key: SSL_KEY.into(),
         ca: SSL_CA.into(),
+        insecure: true,
+        sni: String::new(),
     };
     conf
 }
