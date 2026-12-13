@@ -1,8 +1,5 @@
 ## Future
 
-- 树形键：哈希标签 `{}` 里的分隔符不拆层，`{user:1}:a` 仍是一层（对标 Insight 3.10）
-- SSH Agent 登录：走本机 ssh-agent / Pageant，连接里不存私钥（对标 Another 2026-11、Tiny 1.2.6）
-- 非原文格式保存前提示：JSON 等展示格式写回会改掉原始字节（对标 Insight 3.10）
 - Array 多条件搜索与聚合（ARGREP；对标 Insight 3.8。指定索引写入和单点删除已有，缺索引范围删除）
 - Stream 消费者组里创建消费者（现有弹框只读 XINFO；对标 Redisee 1.1.7）
 - RDB的导出、导入与离线分析
@@ -38,6 +35,7 @@
 
 ### 已完成
 
+- SSH Agent 登录：走本机 ssh-agent / Pageant，连接里不存私钥 ✅️
 - 多节点间配置一致性分析 ✅️（配置页「节点配置差异」：集群各节点 CONFIG GET 对照，只列出不一致项）
 - 某些模块可以右键不显示✅
 - 工作台回显按内容自动高亮（json / yaml / xml / markdown / properties），右键可改语言 ✅

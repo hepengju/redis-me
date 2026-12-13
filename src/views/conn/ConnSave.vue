@@ -75,7 +75,7 @@ const form = reactive({
   sshOption: {
     host: '',
     port: 22,
-    loginType: 'pwd', // pwd 用户名/密码, pkfile 私钥文件
+    loginType: 'pwd', // pwd 密码, pkfile 私钥文件, agent 本机 SSH Agent
     username: '',
     password: '',
     pkfile: '', // 私钥文件
@@ -988,6 +988,7 @@ function applyAdvanced() {
             :options="[
               { label: t('conn.sshOption.loginTypePwd'), value: 'pwd' },
               { label: t('conn.sshOption.loginTypePkfile'), value: 'pkfile' },
+              { label: t('conn.sshOption.loginTypeAgent'), value: 'agent' },
             ]" />
         </el-form-item>
 
@@ -1032,6 +1033,16 @@ function applyAdvanced() {
               :placeholder="t('conn.sshOption.passphraseHint')"
               clearable
               show-password />
+          </el-form-item>
+        </template>
+
+        <!-- Agent：只填远端用户名，签名交给本机 ssh-agent / OpenSSH Agent / Pageant -->
+        <template v-if="form.sshOption.loginType === 'agent'">
+          <el-form-item :label="t('conn.sshOption.username')" prop="sshOption.username">
+            <el-input v-model.trim="form.sshOption.username" placeholder="SSH username" clearable />
+          </el-form-item>
+          <el-form-item>
+            <el-text type="info">{{ t('conn.sshOption.agentHint') }}</el-text>
           </el-form-item>
         </template>
       </div>

@@ -140,19 +140,17 @@ fn default_ssl_insecure() -> bool {
     true
 }
 
-api_model!(
-    SslOption {
-        key: String,
-        cert: String,
-        ca: String,
-        /// 跳过服务端证书与主机名校验。缺省 true：旧连接没这个字段时，仍是原先「勾了 SSL 就 #insecure」。
-        #[serde(default = "default_ssl_insecure")]
-        insecure: bool,
-        /// TLS 握手报给服务端的名字。空串用连接主机。
-        #[serde(default)]
-        sni: String,
-    }
-);
+api_model!(SslOption {
+    key: String,
+    cert: String,
+    ca: String,
+    /// 跳过服务端证书与主机名校验。缺省 true：旧连接没这个字段时，仍是原先「勾了 SSL 就 #insecure」。
+    #[serde(default = "default_ssl_insecure")]
+    insecure: bool,
+    /// TLS 握手报给服务端的名字。空串用连接主机。
+    #[serde(default)]
+    sni: String,
+});
 
 impl Default for SslOption {
     fn default() -> Self {
@@ -206,7 +204,7 @@ api_model!(
         host: String,
         port: u16,
 
-        login_type: String, // pwd 用户名/密码, pkfile 私钥文件
+        login_type: String, // pwd 密码, pkfile 私钥文件, agent 本机 SSH Agent
         username: String,
         password: String,
         pkfile: String,

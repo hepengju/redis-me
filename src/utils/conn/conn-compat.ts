@@ -8,7 +8,7 @@ export type ConnFromStore = { [K in keyof ConnConfig]?: ConnConfig[K] } & Record
 export const DEFAULT_SSH_OPTION = {
   host: '',
   port: 22,
-  loginType: 'pwd', // pwd 用户名/密码, pkfile 私钥文件
+  loginType: 'pwd', // pwd 密码, pkfile 私钥文件, agent 本机 SSH Agent
   username: '',
   password: '',
   pkfile: '', // 私钥文件

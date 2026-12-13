@@ -323,6 +323,8 @@ export default {
       password: 'Password',
       loginTypePwd: 'Password',
       loginTypePkfile: 'Private Key',
+      loginTypeAgent: 'Agent',
+      agentHint: 'Uses keys already loaded in the local SSH agent. The private key is not saved',
       pkfile: 'KeyFile',
       passphrase: 'Passphrase',
       pkfileHint: 'Select private key file',
@@ -1634,6 +1636,9 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
     ssh_key_file_empty: 'SSH private key file path is empty',
     ssh_login_method_not_supported: 'Unsupported SSH login method: {method}',
     ssh_auth_failed: 'SSH authentication failed',
+    ssh_agent_unavailable:
+      'No local SSH agent. On macOS and Linux set SSH_AUTH_SOCK. On Windows start the OpenSSH Authentication Agent service, or run Pageant',
+    ssh_agent_empty: 'The SSH agent has no keys. Run ssh-add first',
     ssh_timeout: 'SSH connection timed out',
     ssh_and_proxy_mutually_exclusive: 'SSH and network proxy cannot be enabled together',
     unix_socket_path_required: 'Unix socket path is required',

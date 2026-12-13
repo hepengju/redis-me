@@ -109,6 +109,10 @@ pub enum AppError {
         method: String,
     },
     SshAuthFailed,
+    /// 本机没有 ssh-agent / OpenSSH Agent / Pageant
+    SshAgentUnavailable,
+    /// Agent 已连上，但里面没有钥匙
+    SshAgentEmpty,
     SshTimeout,
     /// 同一连接不能同时开 SSH 与代理
     SshAndProxyMutuallyExclusive,

@@ -25,7 +25,10 @@ use parking_lot::Mutex;
 use redis::{ConnectionDialer, RedisError, RedisResult, RedisStream};
 use russh::client;
 use russh::client::AuthResult;
+use russh::keys::agent::AgentIdentity;
+use russh::keys::agent::client::{AgentClient, AgentStream};
 use russh::keys::key::PrivateKeyWithHashAlg;
+use russh::keys::{Algorithm, HashAlg};
 use std::any::Any;
 use std::cell::Cell;
 use std::future::Future;
@@ -443,7 +446,8 @@ async fn connect_and_auth(
     }
 }
 
-/// 密码或私钥登录。用户名为空时用 `root`。
+/// 密码、私钥文件，或本机 SSH Agent。用户名为空时用 `root`。
+/// Agent 不读连接里的私钥：向本机 agent 要公钥，由它签名。
 async fn authenticate(
     session: &mut client::Handle<ClientHandler>,
     ssh_option: &SshOption,
@@ -478,6 +482,10 @@ async fn authenticate(
             let result = session.authenticate_publickey(username, key_pair).await;
             check_auth_result(result, username)?;
         }
+        "agent" => {
+            info!("开始 SSH Agent 认证，用户: {}", username);
+            authenticate_agent(session, username).await?;
+        }
         other => {
             anyhow::bail!(AppError::SshLoginMethodNotSupported {
                 method: other.into()
@@ -486,6 +494,174 @@ async fn authenticate(
     }
     info!("SSH 认证成功，用户: {}", username);
     Ok(())
+}
+
+/// 找本机 Agent 再逐把钥匙试登录。连上哪一个就只用哪一个，认证失败不换下一个 Agent。
+async fn authenticate_agent(
+    session: &mut client::Handle<ClientHandler>,
+    username: &str,
+) -> AnyResult<()> {
+    #[cfg(unix)]
+    {
+        let path = resolve_unix_agent_sock()?;
+        let mut agent = AgentClient::connect_uds(&path).await.map_err(|err| {
+            info!("连接 SSH Agent 失败 {path}: {err}");
+            anyhow::Error::from(AppError::SshAgentUnavailable)
+        })?;
+        try_agent_keys(session, username, &mut agent).await
+    }
+    #[cfg(windows)]
+    {
+        authenticate_agent_windows(session, username).await
+    }
+}
+
+/// Unix：先用进程环境里的 `SSH_AUTH_SOCK`。macOS 从桌面启动时常没有这个变量，再问一次 launchctl。
+#[cfg(unix)]
+fn resolve_unix_agent_sock() -> AnyResult<String> {
+    let from_env = std::env::var("SSH_AUTH_SOCK").ok();
+    if let Some(path) = pick_agent_sock(from_env.as_deref(), agent_sock_exists) {
+        return Ok(path);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(path) = launchctl_auth_sock() {
+        info!("SSH_AUTH_SOCK 来自 launchctl: {path}");
+        return Ok(path);
+    }
+    info!("未找到可用的 SSH_AUTH_SOCK");
+    anyhow::bail!(AppError::SshAgentUnavailable);
+}
+
+#[cfg(target_os = "macos")]
+fn launchctl_auth_sock() -> Option<String> {
+    let output = std::process::Command::new("launchctl")
+        .args(["getenv", "SSH_AUTH_SOCK"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    pick_agent_sock(Some(text.trim()), agent_sock_exists)
+}
+
+#[cfg(unix)]
+fn agent_sock_exists(path: &str) -> bool {
+    std::path::Path::new(path).exists()
+}
+
+/// 环境变量给出的套接字路径。空白、或调用方认为文件不存在时丢掉。
+fn pick_agent_sock(env_value: Option<&str>, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let path = env_value?.trim();
+    if path.is_empty() || !exists(path) {
+        None
+    } else {
+        Some(path.to_string())
+    }
+}
+
+/// Windows：环境里的命名管道（若有）→ OpenSSH 默认管道 → Pageant。
+/// OpenSSH Authentication Agent 服务默认常是停的，Pageant 是 PuTTY 那条路。
+#[cfg(windows)]
+async fn authenticate_agent_windows(
+    session: &mut client::Handle<ClientHandler>,
+    username: &str,
+) -> AnyResult<()> {
+    const OPENSSH_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
+    let custom = std::env::var("SSH_AUTH_SOCK")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| value.starts_with(r"\\") && value != OPENSSH_PIPE);
+    if let Some(pipe) = custom {
+        match AgentClient::connect_named_pipe(&pipe).await {
+            Ok(mut agent) => return try_agent_keys(session, username, &mut agent).await,
+            Err(err) => info!("SSH_AUTH_SOCK 管道不可用 {pipe}: {err}"),
+        }
+    }
+    match AgentClient::connect_named_pipe(OPENSSH_PIPE).await {
+        Ok(mut agent) => return try_agent_keys(session, username, &mut agent).await,
+        Err(err) => info!("OpenSSH Agent 不可用: {err}"),
+    }
+    match AgentClient::connect_pageant().await {
+        Ok(mut agent) => try_agent_keys(session, username, &mut agent).await,
+        Err(err) => {
+            info!("Pageant 不可用: {err}");
+            anyhow::bail!(AppError::SshAgentUnavailable);
+        }
+    }
+}
+
+/// 列出 Agent 里的公钥和证书，逐个让它签名。服务器拒绝或这一把签失败就试下一把。
+async fn try_agent_keys<S>(
+    session: &mut client::Handle<ClientHandler>,
+    username: &str,
+    agent: &mut AgentClient<S>,
+) -> AnyResult<()>
+where
+    S: AgentStream + Unpin + Send,
+{
+    let identities = agent.request_identities().await.map_err(|err| {
+        info!("读取 SSH Agent 钥匙失败: {err}");
+        anyhow::Error::from(AppError::SshAgentUnavailable)
+    })?;
+    if identities.is_empty() {
+        anyhow::bail!(AppError::SshAgentEmpty);
+    }
+    let rsa_hash = rsa_sign_hash(session).await;
+    for identity in identities {
+        let comment = identity.comment().to_string();
+        let outcome = match identity {
+            AgentIdentity::PublicKey { key, .. } => {
+                let hash = sign_hash_for(key.algorithm(), rsa_hash);
+                info!("尝试 Agent 公钥 {comment}");
+                session
+                    .authenticate_publickey_with(username, key, hash, agent)
+                    .await
+            }
+            AgentIdentity::Certificate { certificate, .. } => {
+                let hash = sign_hash_for(certificate.algorithm(), rsa_hash);
+                info!("尝试 Agent 证书 {comment}");
+                session
+                    .authenticate_certificate_with(username, certificate, hash, agent)
+                    .await
+            }
+        };
+        match outcome {
+            Ok(AuthResult::Success) => {
+                info!("SSH Agent 认证成功，用户: {username}，钥匙: {comment}");
+                return Ok(());
+            }
+            Ok(AuthResult::Failure {
+                remaining_methods,
+                partial_success,
+            }) => {
+                info!(
+                    "Agent 钥匙被拒绝 {comment}，剩余方法: {remaining_methods:?}，部分成功: {partial_success}"
+                );
+            }
+            Err(err) => info!("Agent 签名失败 {comment}: {err}"),
+        }
+    }
+    anyhow::bail!(AppError::SshAuthFailed);
+}
+
+/// 服务器声明的 RSA 签名哈希。没有 server-sig-algs 时用 sha256，避开老的 ssh-rsa。
+async fn rsa_sign_hash(session: &client::Handle<ClientHandler>) -> Option<HashAlg> {
+    match session.best_supported_rsa_hash().await {
+        Ok(Some(alg)) => alg,
+        Ok(None) => Some(HashAlg::Sha256),
+        Err(err) => {
+            info!("读取 SSH server-sig-algs 失败，RSA 使用 sha256: {err}");
+            Some(HashAlg::Sha256)
+        }
+    }
+}
+
+fn sign_hash_for(algorithm: Algorithm, rsa_hash: Option<HashAlg>) -> Option<HashAlg> {
+    match algorithm {
+        Algorithm::Rsa { .. } => rsa_hash,
+        _ => None,
+    }
 }
 
 /// 只有 `AuthResult::Success` 算通过，其余都是认证失败。
@@ -586,6 +762,18 @@ mod tests {
             "u",
         );
         assert!(err.is_err());
+    }
+
+    /// 空白和调用方判定不存在的套接字路径都不采用。
+    #[test]
+    fn pick_agent_sock_skips_blank_and_missing() {
+        assert_eq!(pick_agent_sock(None, |_| true), None);
+        assert_eq!(pick_agent_sock(Some("  "), |_| true), None);
+        assert_eq!(pick_agent_sock(Some("/tmp/agent.sock"), |_| false), None);
+        assert_eq!(
+            pick_agent_sock(Some(" /tmp/agent.sock "), |_| true).as_deref(),
+            Some("/tmp/agent.sock")
+        );
     }
 
     /// 裸 IPv6 加方括号，已有括号和普通主机不再改。
