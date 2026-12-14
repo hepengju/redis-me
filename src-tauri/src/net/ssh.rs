@@ -551,6 +551,8 @@ fn agent_sock_exists(path: &str) -> bool {
 }
 
 /// 环境变量给出的套接字路径。空白、或调用方认为文件不存在时丢掉。
+/// 只在 Unix 上用：Windows Agent 走命名管道，不查本地套接字文件。
+#[cfg(unix)]
 fn pick_agent_sock(env_value: Option<&str>, exists: impl Fn(&str) -> bool) -> Option<String> {
     let path = env_value?.trim();
     if path.is_empty() || !exists(path) {
@@ -765,6 +767,7 @@ mod tests {
     }
 
     /// 空白和调用方判定不存在的套接字路径都不采用。
+    #[cfg(unix)]
     #[test]
     fn pick_agent_sock_skips_blank_and_missing() {
         assert_eq!(pick_agent_sock(None, |_| true), None);
