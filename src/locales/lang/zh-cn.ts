@@ -235,12 +235,12 @@ export default {
     password: '密码',
     ssl: 'SSL设置',
     sslOption: {
-      cert: '公钥',
+      cert: '证书',
       key: '私钥',
-      ca: '授权',
-      certHint: 'PEM格式公钥文件 (Cert)',
-      keyHint: 'PEM格式私钥文件 (Key)',
-      caHint: 'PEM格式授权文件 (CA)',
+      ca: 'CA证书',
+      certHint: 'PEM格式证书',
+      keyHint: 'PEM格式私钥',
+      caHint: 'PEM格式CA证书',
       insecure: '允许不安全连接',
       insecureTip:
         '不校验服务端证书和主机名。自签证书、或用 IP 连接时需要勾选。<br/>需要校验时取消勾选，此时使用系统信任库和上面的 CA。',

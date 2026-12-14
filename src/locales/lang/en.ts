@@ -224,7 +224,7 @@ export default {
 
     // 新增编辑
     labelWidth: '80',
-    sslLabelWidth: '108',
+    sslLabelWidth: '124',
     dialogWidth: '660',
     addConn: 'Add Conn',
     editConn: 'Edit Conn',
@@ -240,17 +240,17 @@ export default {
     password: 'Password',
     ssl: 'SSL Options',
     sslOption: {
-      cert: 'Cert',
-      key: 'Key',
-      ca: 'CA',
-      certHint: 'Public Key File format (Cert)',
-      keyHint: 'Private Key File in PEM format (Key)',
-      caHint: 'Certificate Authority File in PEM format (CA)',
+      cert: 'Certificate',
+      key: 'Private Key',
+      ca: 'CA Certificate',
+      certHint: 'PEM public key file',
+      keyHint: 'PEM private key file',
+      caHint: 'PEM CA file',
       insecure: 'Allow insecure connection',
       insecureTip:
         'Skip server certificate and hostname checks. Needed for self-signed certificates, or when connecting by IP.<br/>Uncheck to verify against the system trust store and the CA file above.',
       sni: 'Server Name',
-      sniHint: 'SNI; empty uses the host',
+      sniHint: 'SNI domain, empty uses host',
       sniTip:
         'Name sent during the TLS handshake (SNI). Fill this when the address and the certificate name differ, for example an IP address with a certificate issued to a domain. Empty uses the host above.',
     },
