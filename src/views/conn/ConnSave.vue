@@ -864,7 +864,7 @@ function applyAdvanced() {
       </div>
 
       <!-- 哨兵模式 -->
-      <div v-show="form.sentinel">
+      <div v-show="form.sentinel" class="conn-block">
         <el-divider content-position="left">{{ t('conn.sentinelConfig') }}</el-divider>
         <el-form-item
           :label="t('conn.sentinelOption.masterName')"
@@ -914,7 +914,7 @@ function applyAdvanced() {
       </div>
 
       <!-- SSL加密 -->
-      <div v-show="form.ssl">
+      <div v-show="form.ssl" class="conn-block">
         <el-divider content-position="left">{{ t('conn.ssl') }}</el-divider>
         <!-- SSL 标签列单独加宽，避免把上面表单的列宽撑开 -->
         <el-form-item :label="t('conn.sslOption.cert')" :label-width="t('conn.sslLabelWidth')">
@@ -957,7 +957,7 @@ function applyAdvanced() {
       </div>
 
       <!-- SSH隧道 -->
-      <div v-show="form.ssh">
+      <div v-show="form.ssh" class="conn-block">
         <el-divider content-position="left">{{ t('conn.ssh') }}</el-divider>
 
         <!-- SSH主机、端口 -->
@@ -1048,7 +1048,7 @@ function applyAdvanced() {
       </div>
 
       <!-- 网络代理 -->
-      <div v-show="form.proxy">
+      <div v-show="form.proxy" class="conn-block">
         <el-divider content-position="left">{{ t('conn.proxy') }}</el-divider>
         <el-form-item>
           <el-segmented
@@ -1418,6 +1418,13 @@ function applyAdvanced() {
   :deep(.el-input-number) {
     width: 100%;
   }
+}
+
+/* 末项下边距清零：普通项会和后面分割线合并，清零后空隙不变；
+   el-row 是 flex，合并不了，不清零会多出一截。单独打开时底部也因此对齐。 */
+.conn-block > :deep(.el-form-item:last-child),
+.conn-block > :deep(.el-row:last-child .el-form-item) {
+  margin-bottom: 0;
 }
 
 .conn-footer {
