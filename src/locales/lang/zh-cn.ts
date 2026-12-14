@@ -258,7 +258,7 @@ export default {
       masterPassword: '主节点密码',
       masterNameHint: '哨兵监控的Master节点名称',
     },
-    autoDiscover: '自动查询组名',
+    autoDiscover: '查询组名',
     autoDiscoverOk: '查询到{count}个主节点',
 
     ssh: 'SSH 隧道',

@@ -869,13 +869,12 @@ function applyAdvanced() {
         <el-form-item
           :label="t('conn.sentinelOption.masterName')"
           :label-width="t('conn.sentinelLabelWidth')">
-          <div class="me-flex" style="width: 100%">
+          <div class="conn-master-query">
             <el-select
               v-model="form.sentinelOption.masterName"
               clearable
               filterable
               allow-create
-              style="flex: 1"
               :placeholder="t('conn.sentinelOption.masterNameHint')">
               <el-option v-for="item in masters" :key="item.name" :value="item.name">
                 <span style="float: left">{{ item.name }}</span>
@@ -884,7 +883,7 @@ function applyAdvanced() {
                 }}</span>
               </el-option>
             </el-select>
-            <el-button @click="autoDiscover(true)">{{ t('conn.autoDiscover') }}</el-button>
+            <el-button plain @click="autoDiscover(true)">{{ t('conn.autoDiscover') }}</el-button>
           </div>
         </el-form-item>
         <el-row :gutter="24">
@@ -1302,6 +1301,40 @@ function applyAdvanced() {
     border-bottom-left-radius: 0;
     padding-left: 8px;
     padding-right: 8px;
+  }
+}
+
+/* 下拉与查询按钮合成一组：相接处去圆角，边框叠 1px */
+.conn-master-query {
+  display: flex;
+  width: 100%;
+
+  .el-select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  :deep(.el-select__wrapper) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :deep(.el-select__wrapper.is-focused) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .el-button {
+    flex-shrink: 0;
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+
+    &:hover,
+    &:focus {
+      position: relative;
+      z-index: 1;
+    }
   }
 }
 

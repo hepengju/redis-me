@@ -263,7 +263,7 @@ export default {
       masterPassword: 'Master Password',
       masterNameHint: 'Master node name monitored by sentinel',
     },
-    autoDiscover: 'Auto Discover',
+    autoDiscover: 'Query Names',
     autoDiscoverOk: 'Discover {count} Master | Discover {count} Masters',
 
     ssh: 'SSH Tunnel',
