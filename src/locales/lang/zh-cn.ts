@@ -297,7 +297,7 @@ export default {
       loginTypePwd: '密码',
       loginTypePkfile: '私钥',
       loginTypeAgent: 'Agent',
-      agentHint: '使用本机 SSH Agent 里已加载的钥匙，连接配置不保存私钥',
+      agentHint: '使用本机 SSH Agent 里已加载的钥匙',
       pkfile: '私钥',
       passphrase: '密码',
       pkfileHint: '选择私钥文件',

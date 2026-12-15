@@ -776,7 +776,7 @@ function applyAdvanced() {
             <el-input
               type="password"
               v-model.trim="form.password"
-              placeholder="password"
+              placeholder="Password"
               clearable
               show-password />
           </el-form-item>
@@ -963,7 +963,7 @@ function applyAdvanced() {
         <el-row :gutter="24">
           <el-col :span="12">
             <el-form-item :label="t('conn.sshOption.host')" prop="sshOption.host">
-              <el-input v-model.trim="form.sshOption.host" placeholder="SSH host" clearable />
+              <el-input v-model.trim="form.sshOption.host" placeholder="SSH Host" clearable />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -982,13 +982,21 @@ function applyAdvanced() {
 
         <!-- 登录方式 -->
         <el-form-item :label="t('conn.loginType')">
-          <el-segmented
-            v-model="form.sshOption.loginType"
-            :options="[
-              { label: t('conn.sshOption.loginTypePwd'), value: 'pwd' },
-              { label: t('conn.sshOption.loginTypePkfile'), value: 'pkfile' },
-              { label: t('conn.sshOption.loginTypeAgent'), value: 'agent' },
-            ]" />
+          <div class="conn-login-row">
+            <el-segmented
+              v-model="form.sshOption.loginType"
+              :options="[
+                { label: t('conn.sshOption.loginTypePwd'), value: 'pwd' },
+                { label: t('conn.sshOption.loginTypePkfile'), value: 'pkfile' },
+                { label: t('conn.sshOption.loginTypeAgent'), value: 'agent' },
+              ]" />
+            <el-text
+              v-if="form.sshOption.loginType === 'agent'"
+              type="info"
+              class="conn-agent-hint">
+              {{ t('conn.sshOption.agentHint') }}
+            </el-text>
+          </div>
         </el-form-item>
 
         <!-- 密码模式 -->
@@ -998,7 +1006,7 @@ function applyAdvanced() {
               <el-form-item :label="t('conn.sshOption.username')" prop="sshOption.username">
                 <el-input
                   v-model.trim="form.sshOption.username"
-                  placeholder="SSH username"
+                  placeholder="SSH Username"
                   clearable />
               </el-form-item>
             </el-col>
@@ -1007,7 +1015,7 @@ function applyAdvanced() {
                 <el-input
                   v-model.trim="form.sshOption.password"
                   type="password"
-                  placeholder="SSH password"
+                  placeholder="SSH Password"
                   clearable
                   show-password />
               </el-form-item>
@@ -1018,7 +1026,7 @@ function applyAdvanced() {
         <!-- 私钥模式 -->
         <template v-if="form.sshOption.loginType === 'pkfile'">
           <el-form-item :label="t('conn.sshOption.username')" prop="sshOption.username">
-            <el-input v-model.trim="form.sshOption.username" placeholder="SSH username" clearable />
+            <el-input v-model.trim="form.sshOption.username" placeholder="SSH Username" clearable />
           </el-form-item>
           <el-form-item :label="t('conn.sshOption.pkfile')" prop="sshOption.pkfile">
             <me-file-input
@@ -1038,10 +1046,7 @@ function applyAdvanced() {
         <!-- Agent：只填远端用户名，签名交给本机 ssh-agent / OpenSSH Agent / Pageant -->
         <template v-if="form.sshOption.loginType === 'agent'">
           <el-form-item :label="t('conn.sshOption.username')" prop="sshOption.username">
-            <el-input v-model.trim="form.sshOption.username" placeholder="SSH username" clearable />
-          </el-form-item>
-          <el-form-item>
-            <el-text type="info">{{ t('conn.sshOption.agentHint') }}</el-text>
+            <el-input v-model.trim="form.sshOption.username" placeholder="SSH Username" clearable />
           </el-form-item>
         </template>
       </div>
@@ -1395,6 +1400,19 @@ function applyAdvanced() {
   color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.conn-login-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+
+.conn-agent-hint {
+  margin-left: auto;
+  line-height: 1.4;
+  text-align: right;
 }
 
 .conn-ssl-sni {
