@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // #region 导入
-import { ElLoading, ElMessage, type FormItemRule } from 'element-plus'
+import { ElLoading, type FormItemRule } from 'element-plus'
 import { cloneDeep } from 'lodash'
 import { nanoid } from 'nanoid'
 import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -310,16 +310,15 @@ function open(modeValue: 'add' | 'edit', data?: UiConn) {
     if (newData.cluster && newData.sentinel) {
       newData.sentinel = false
     }
-    if (newData.ssh && newData.proxy) newData.proxy = false
     Object.assign(form, newData)
-    // 旧连接没有 network；套接字与集群 / 哨兵 / SSL / 代理互斥，SSH 保留
+    // 旧连接没有 network。套接字与集群 / 哨兵 / TLS 互斥；代理只在没有 SSH 时互斥。
     form.network = isUnixNetwork(newData.network) ? 'unix' : 'tcp'
     form.socketPath = typeof newData.socketPath === 'string' ? newData.socketPath : ''
     if (form.network === 'unix') {
       form.cluster = false
       form.sentinel = false
       form.ssl = false
-      form.proxy = false
+      if (!form.ssh) form.proxy = false
     }
     form.proxy = !!form.proxy
     form.proxyOption = { ...DEFAULT_PROXY_OPTION, ...form.proxyOption }
@@ -386,7 +385,7 @@ function applyUnixPaste(text: string, e: ClipboardEvent): boolean {
   form.cluster = false
   form.sentinel = false
   form.ssl = false
-  form.proxy = false
+  if (!form.ssh) form.proxy = false
   const user =
     url.searchParams.get('user') || (url.username ? decodeURIComponent(url.username) : '')
   const pass =
@@ -518,13 +517,13 @@ async function autoDiscover(alert: boolean = false) {
   }
 }
 
-/** 切到 Unix 时关掉不能一起用的模式。SSH 保留。切换本身不报校验。 */
+/** 切到 Unix 时关掉不能一起用的模式。SSH 保留；代理只在没有 SSH 时关掉。 */
 function onNetworkChange(val: string | number | boolean) {
   if (val === 'unix') {
     form.cluster = false
     form.sentinel = false
     form.ssl = false
-    form.proxy = false
+    if (!form.ssh) form.proxy = false
   }
   // 点击分段器会让地址框失焦，表单项 prop 也跟着换，这两下都会带出校验
   const clearAddr = () => formRef.value?.clearValidate(['host', 'port', 'socketPath'])
@@ -541,12 +540,10 @@ function onSentinelChange(val: string | number | boolean) {
 }
 
 watch(
-  () => [form.ssh, form.proxy] as const,
-  (curr, prev) => {
-    if (!curr[0] || !curr[1]) return
-    ElMessage.warning(t('conn.sshProxyMutex'))
-    if (prev && curr[0] !== prev[0]) form.ssh = false
-    else form.proxy = false
+  () => form.ssh,
+  on => {
+    // 套接字不能单独走代理；取消 SSH 时把代理一并关掉
+    if (!on && isUnix.value) form.proxy = false
   },
 )
 
@@ -842,7 +839,7 @@ function applyAdvanced() {
                   <span>SSH</span>
                 </el-tooltip>
               </el-checkbox>
-              <el-checkbox v-model="form.proxy" :disabled="isUnix">
+              <el-checkbox v-model="form.proxy" :disabled="isUnix && !form.ssh">
                 <el-tooltip
                   placement="top"
                   raw-content

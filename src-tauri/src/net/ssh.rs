@@ -16,8 +16,11 @@
 //! 数据流：`SshDialer::connect` 认证一次 → `dial(host, port)` 开 channel →
 //! `SshRedisStream` 交给 redis-rs。集群/哨兵子连接复用同一 `Arc<SshDialer>`。
 //! `socket_path` 有值时忽略 dial 传来的 host/port，在跳板上打开该套接字。
+//! `via_proxy` 有值时，只有「本机 → 跳板」走 HTTP / SOCKS；进跳板后的 Redis 不再经代理。
 
 use crate::model::SshOption;
+use crate::net::proxy::{open_https_proxy_stream, open_tcp_via_proxy};
+use crate::net::system_proxy::DetectedProxy;
 use crate::support::error::AppError;
 use crate::support::util::{AnyResult, parse_path};
 use log::info;
@@ -66,6 +69,8 @@ pub struct SshDialer {
     connect_timeout: Duration,
     /// 有值时开 `direct-streamlocal`，目标是远端套接字而不是 TCP 端口
     socket_path: Option<String>,
+    /// 有值时，连跳板的 TCP 先经这个代理。断线重连用同一份，不再重新检测。
+    via_proxy: Option<DetectedProxy>,
     /// 只串行化「重连」，不挡正常开 channel
     reconnect_lock: Mutex<()>,
     session: Mutex<Option<client::Handle<ClientHandler>>>,
@@ -88,24 +93,35 @@ impl SshDialer {
         ssh_option: &SshOption,
         connect_timeout: Duration,
         socket_path: Option<String>,
+        via_proxy: Option<DetectedProxy>,
     ) -> AnyResult<Arc<Self>> {
         info!(
-            "SSH 会话 {}:{}，超时 {}s{}",
+            "SSH 会话 {}:{}，超时 {}s{}{}",
             ssh_option.host,
             ssh_option.port,
             connect_timeout.as_secs(),
             socket_path
                 .as_deref()
                 .map(|p| format!("，远端套接字 {p}"))
+                .unwrap_or_default(),
+            via_proxy
+                .as_ref()
+                .map(|p| format!("，经 {} 代理 {}:{}", p.proxy_type, p.host, p.port))
                 .unwrap_or_default()
         );
         let runtime = new_ssh_runtime()?;
-        let handle =
-            off_ui_any(|| runtime.block_on(connect_and_auth(ssh_option, connect_timeout)))?;
+        let handle = off_ui_any(|| {
+            runtime.block_on(connect_and_auth(
+                ssh_option,
+                connect_timeout,
+                via_proxy.as_ref(),
+            ))
+        })?;
         Ok(Arc::new(Self {
             ssh_option: ssh_option.clone(),
             connect_timeout,
             socket_path,
+            via_proxy,
             reconnect_lock: Mutex::new(()),
             session: Mutex::new(Some(handle)),
             runtime: Some(runtime),
@@ -121,7 +137,11 @@ impl SshDialer {
         // 认证不持 session 锁，避免把别的 channel_open 卡住整段 TCP
         let handle = off_ui_redis(|| {
             self.runtime()
-                .block_on(connect_and_auth(&self.ssh_option, self.connect_timeout))
+                .block_on(connect_and_auth(
+                    &self.ssh_option,
+                    self.connect_timeout,
+                    self.via_proxy.as_ref(),
+                ))
                 .map_err(any_to_redis)
         })?;
         let mut guard = self.session.lock();
@@ -422,18 +442,48 @@ fn drop_with_enter<T: Send>(rt: tokio::runtime::Handle, value: T) {
 async fn connect_and_auth(
     ssh_option: &SshOption,
     connect_timeout: Duration,
+    via_proxy: Option<&DetectedProxy>,
 ) -> AnyResult<client::Handle<ClientHandler>> {
+    let via_proxy = via_proxy.cloned();
     let fut = async {
-        let config = client::Config {
+        let config = Arc::new(client::Config {
             keepalive_interval: Some(Duration::from_secs(30)),
             ..client::Config::default()
+        });
+        let mut session = if let Some(proxy) = via_proxy {
+            let host = ssh_option.host.clone();
+            let port = ssh_option.port;
+            // HTTPS：先和代理做 TLS 再 CONNECT。HTTP / SOCKS 仍是握完手的 TCP。
+            if proxy.proxy_type == "https" {
+                let stream = open_https_proxy_stream(&proxy, &host, port).await?;
+                client::connect_stream(Arc::clone(&config), stream, ClientHandler).await?
+            } else {
+                let tcp = tokio::task::spawn_blocking(move || {
+                    open_tcp_via_proxy(&proxy, &host, port, connect_timeout)
+                })
+                .await
+                .map_err(|err| anyhow::anyhow!("SSH proxy task failed: {err}"))??;
+                // russh 要非阻塞的 tokio 流；超时已在握手后清掉
+                tcp.set_nonblocking(true).map_err(|err| {
+                    anyhow::Error::from(AppError::ProxyHandshakeFailed {
+                        detail: err.to_string(),
+                    })
+                })?;
+                let stream = tokio::net::TcpStream::from_std(tcp).map_err(|err| {
+                    anyhow::Error::from(AppError::ProxyHandshakeFailed {
+                        detail: err.to_string(),
+                    })
+                })?;
+                client::connect_stream(config, stream, ClientHandler).await?
+            }
+        } else {
+            client::connect(
+                config,
+                ssh_socket_addr(&ssh_option.host, ssh_option.port),
+                ClientHandler,
+            )
+            .await?
         };
-        let mut session = client::connect(
-            Arc::new(config),
-            ssh_socket_addr(&ssh_option.host, ssh_option.port),
-            ClientHandler,
-        )
-        .await?;
         authenticate(&mut session, ssh_option).await?;
         Ok(session)
     };

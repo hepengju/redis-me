@@ -270,9 +270,8 @@ export default {
     proxy: 'Proxy',
     proxyModeSystem: 'System Proxy',
     proxyModeManual: 'Manual',
-    sshProxyMutex: 'SSH and proxy cannot be enabled together',
     proxyTip:
-      'Connect to Redis via HTTP/SOCKS proxy<br/>• Corporate networks that require a proxy<br/>• Local Clash / env / OS proxy<br/>• Hostname resolved by the proxy (SOCKS5H)<br/>• Mutually exclusive with SSH; works with standalone, cluster, and sentinel<br/>• On Linux, system proxy uses environment variables only',
+      'Connect to Redis via HTTP/SOCKS proxy<br/>• Corporate networks that require a proxy<br/>• Local Clash / env / OS proxy<br/>• Hostname resolved by the proxy (SOCKS5H)<br/>• Works with standalone, cluster, and sentinel<br/>• On Linux, system proxy uses environment variables only<br/>• With SSH, the proxy only reaches the bastion',
     proxyOption: {
       config: 'Config',
       host: 'Host',
@@ -1640,7 +1639,6 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
       'No local SSH agent. On macOS and Linux set SSH_AUTH_SOCK. On Windows start the OpenSSH Authentication Agent service, or run Pageant',
     ssh_agent_empty: 'The SSH agent has no keys. Run ssh-add first',
     ssh_timeout: 'SSH connection timed out',
-    ssh_and_proxy_mutually_exclusive: 'SSH and network proxy cannot be enabled together',
     unix_socket_path_required: 'Unix socket path is required',
     unix_socket_path_invalid: 'Unix socket path must be absolute (start with /)',
     unix_socket_incompatible: 'Unix socket cannot be used with cluster, sentinel, TLS, or proxy',

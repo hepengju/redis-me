@@ -114,8 +114,6 @@ pub enum AppError {
     /// Agent 已连上，但里面没有钥匙
     SshAgentEmpty,
     SshTimeout,
-    /// 同一连接不能同时开 SSH 与代理
-    SshAndProxyMutuallyExclusive,
     /// Unix 套接字未填路径
     UnixSocketPathRequired,
     /// 路径不是绝对路径

@@ -1,6 +1,8 @@
+use crate::model::ProxyOption;
 use crate::model::{ConnConfig, SentinelPeer, SentinelTopology, SslOption};
 use crate::net::proxy::build_proxy_dialer;
 use crate::net::ssh::SshDialer;
+use crate::net::system_proxy::{DetectOutcome, DetectedProxy, detect_system_proxy};
 use crate::net::tls;
 use crate::support::error::AppError;
 use crate::support::util::{AnyResult, CLUSTER_COMMAND_RETRIES, parse_path};
@@ -338,7 +340,7 @@ pub fn set_client_name_unless_minimal(conn: &mut dyn ConnectionLike, conf: &Conn
 
 // ------------------------------ 仅本文件使用 ------------------------------
 
-/// 无 `existing` 时：SSH 优先；否则代理（系统模式检不到则直连）。SSH 与代理互斥。
+/// 无 `existing` 时：开了 SSH 就用 SSH（代理只负责连上跳板）；否则代理（系统模式检不到则直连）。
 fn resolve_dialer(
     conf: &ConnConfig,
     connect_timeout: Duration,
@@ -347,16 +349,15 @@ fn resolve_dialer(
     if let Some(d) = existing {
         return Ok(Some(d));
     }
-    if conf.ssh && conf.proxy {
-        bail!(AppError::SshAndProxyMutuallyExclusive);
-    }
     if conf.ssh {
         // unix + SSH：路径留在 Dialer 上，开 channel 时走 direct-streamlocal，不经过本机套接字
         let socket_path = conf.is_unix().then(|| conf.socket_path.trim().to_string());
+        let via_proxy = ssh_proxy_hop(conf)?;
         Ok(Some(SshDialer::connect(
             &conf.ssh_option,
             connect_timeout,
             socket_path,
+            via_proxy,
         )?))
     } else if conf.proxy {
         build_proxy_dialer(conf, connect_timeout)
@@ -365,7 +366,56 @@ fn resolve_dialer(
     }
 }
 
-/// Unix 套接字只支持单机直连，或经 SSH 打开远端路径。集群 / 哨兵 / SSL / 代理在拨号前拒绝。
+/// SSH 与代理同时开启时，解析出连跳板用的代理。系统模式检不到则 SSH 直连。
+/// HTTP / SOCKS / HTTPS 都在这里放行；HTTPS 的 TLS 在 SSH 握手前做。
+fn ssh_proxy_hop(conf: &ConnConfig) -> AnyResult<Option<DetectedProxy>> {
+    if !conf.proxy {
+        return Ok(None);
+    }
+    let opt = &conf.proxy_option;
+    let proxy = match opt.proxy_mode.as_str() {
+        "system" => match detect_system_proxy() {
+            DetectOutcome::Use { proxy, source } => {
+                info!(
+                    "SSH 经系统代理 ({source}) {} {}:{} → {}:{}",
+                    proxy.proxy_type,
+                    proxy.host,
+                    proxy.port,
+                    conf.ssh_option.host,
+                    conf.ssh_option.port
+                );
+                proxy
+            }
+            DetectOutcome::NotFound => {
+                info!(
+                    "未检测到系统代理，SSH 将直连 {}:{}",
+                    conf.ssh_option.host, conf.ssh_option.port
+                );
+                return Ok(None);
+            }
+        },
+        "manual" | "" => manual_proxy_hop(opt)?,
+        other => bail!(AppError::ProxyModeNotSupported { mode: other.into() }),
+    };
+    Ok(Some(proxy))
+}
+
+/// 手动代理的跳板出口。主机或端口空着就失败，不连出去。
+fn manual_proxy_hop(opt: &ProxyOption) -> AnyResult<DetectedProxy> {
+    if opt.host.trim().is_empty() || opt.port == 0 {
+        bail!(AppError::ProxyHostRequired);
+    }
+    Ok(DetectedProxy {
+        proxy_type: opt.proxy_type.clone(),
+        host: opt.host.trim().to_string(),
+        port: opt.port,
+        username: opt.username.clone(),
+        password: opt.password.clone(),
+    })
+}
+
+/// Unix 套接字只支持单机直连，或经 SSH 打开远端路径。集群 / 哨兵 / TLS 在拨号前拒绝。
+/// 没开 SSH 时也不能加代理；开了 SSH 则代理只连跳板。
 fn reject_unix_combo(conf: &ConnConfig) -> AnyResult<()> {
     if !conf.is_unix() {
         return Ok(());
@@ -377,7 +427,8 @@ fn reject_unix_combo(conf: &ConnConfig) -> AnyResult<()> {
     if !path.starts_with('/') {
         bail!(AppError::UnixSocketPathInvalid);
     }
-    if conf.cluster || conf.sentinel || conf.ssl || conf.proxy {
+    // 代理只在没有 SSH 时才自己拨号。和 SSH 一起用时，代理只连跳板，套接字仍由跳板打开。
+    if conf.cluster || conf.sentinel || conf.ssl || (conf.proxy && !conf.ssh) {
         bail!(AppError::UnixSocketIncompatible);
     }
     // 本机 UnixStream 只在 unix 平台可用；Windows 要连远端套接字必须走 SSH
@@ -938,20 +989,28 @@ mod tests {
         assert!(server_spoke_redis_protocol(&err));
     }
 
-    /// SSH 和代理同时打开，在发起连接前就拒绝。
+    /// SSH + 手动 HTTP 代理没填主机，在发起连接前就拒绝，不再报互斥。
     #[test]
-    fn ssh_and_proxy_rejected_before_io() {
+    fn ssh_and_http_proxy_empty_host_fails_before_io() {
         let conf = ConnConfig {
             ssh: true,
             proxy: true,
+            proxy_option: ProxyOption {
+                proxy_mode: "manual".into(),
+                proxy_type: "http".into(),
+                host: String::new(),
+                port: 8080,
+                username: String::new(),
+                password: String::new(),
+            },
             ..ConnConfig::default()
         };
         let err = match get_client_single(&conf, Duration::from_secs(1), false, None) {
-            Ok(_) => panic!("expected ssh+proxy to fail"),
+            Ok(_) => panic!("expected empty proxy host to fail"),
             Err(e) => e,
         };
         assert!(
-            err.to_string().contains("ssh_and_proxy_mutually_exclusive"),
+            err.to_string().contains("proxy_host_required"),
             "unexpected error: {err}"
         );
     }

@@ -59,6 +59,7 @@ x509-parser = "0.18"
 # SSH 隧道支持（使用 russh 支持现代密钥格式）
 russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }
 tokio = { version = "1", features = ["full"] }
+tokio-rustls = "0.26"
 # 关掉 gtk3：Tauri 2.13 链 gtk-sys 0.19，插件默认的 rfd 0.17 还链 0.18，links = gtk-3 冲突。
 # Linux 文件框改走 xdg-desktop-portal。rfd 0.18 进插件后再开回 gtk3。
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }

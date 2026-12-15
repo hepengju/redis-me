@@ -17,6 +17,7 @@ use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// 按连接配置构建代理 Dialer。系统模式检不到则 `Ok(None)`（直连，不报错）。
 pub fn build_proxy_dialer(
@@ -65,6 +66,186 @@ fn manual_dialer(
         detected.proxy_type, detected.host, detected.port
     );
     dialer_from_detected(&detected, connect_timeout)
+}
+
+/// 经 HTTP / SOCKS 连到 `target_host:target_port`，返回握完手的 TCP。
+/// 只给 SSH 跳板用：代理到此为止，后面的 Redis 不再走代理。
+/// 代理类型 `https` 走 `open_https_proxy_stream`。
+pub fn open_tcp_via_proxy(
+    proxy: &DetectedProxy,
+    target_host: &str,
+    target_port: u16,
+    timeout: Duration,
+) -> AnyResult<TcpStream> {
+    let mut tcp = connect_proxy_tcp(&proxy.host, proxy.port, timeout).map_err(|err| {
+        anyhow::Error::from(AppError::ProxyHandshakeFailed {
+            detail: err.to_string(),
+        })
+    })?;
+    let handshake = match proxy.proxy_type.as_str() {
+        "http" | "" => http_connect(
+            &mut tcp,
+            target_host,
+            target_port,
+            &proxy.username,
+            &proxy.password,
+        ),
+        "socks5" => socks5_handshake(
+            &mut tcp,
+            target_host,
+            target_port,
+            false,
+            &proxy.username,
+            &proxy.password,
+        ),
+        "socks5h" => socks5_handshake(
+            &mut tcp,
+            target_host,
+            target_port,
+            true,
+            &proxy.username,
+            &proxy.password,
+        ),
+        other => {
+            bail!(AppError::ProxyTypeNotSupported {
+                proxy_type: other.into()
+            })
+        }
+    };
+    if let Err(err) = handshake {
+        return Err(redis_err_to_any(err));
+    }
+    // 握手用的超时留在套接字上会掐断后面的 SSH 会话
+    tcp.set_read_timeout(None).map_err(|err| {
+        anyhow::Error::from(AppError::ProxyHandshakeFailed {
+            detail: err.to_string(),
+        })
+    })?;
+    tcp.set_write_timeout(None).map_err(|err| {
+        anyhow::Error::from(AppError::ProxyHandshakeFailed {
+            detail: err.to_string(),
+        })
+    })?;
+    Ok(tcp)
+}
+
+/// Dialer 返回的 `RedisError` 里，应用错误是 JSON。能解析就还原，否则当成握手失败。
+fn redis_err_to_any(err: RedisError) -> anyhow::Error {
+    let msg = err.to_string();
+    if let Ok(app) = serde_json::from_str::<AppError>(&msg) {
+        return app.into();
+    }
+    if let Some(start) = msg.find('{')
+        && let Ok(app) = serde_json::from_str::<AppError>(&msg[start..])
+    {
+        return app.into();
+    }
+    AppError::ProxyHandshakeFailed { detail: msg }.into()
+}
+
+/// 先对代理做 TLS，再 `CONNECT` 到跳板。返回的流可以直接交给 russh。
+/// 不校验代理证书。明文代理握不上时，提示改选 HTTP。
+pub async fn open_https_proxy_stream(
+    proxy: &DetectedProxy,
+    target_host: &str,
+    target_port: u16,
+) -> AnyResult<tokio_rustls::client::TlsStream<tokio::net::TcpStream>> {
+    let host = strip_brackets(&proxy.host).to_string();
+    let tcp = tokio::net::TcpStream::connect((host.as_str(), proxy.port))
+        .await
+        .map_err(tls_proxy_io)?;
+    tcp.set_nodelay(true).map_err(tls_proxy_io)?;
+    let server_name = ServerName::try_from(host).map_err(|err| {
+        anyhow::Error::from(AppError::ProxyHandshakeFailed {
+            detail: format!("proxy TLS SNI: {err}"),
+        })
+    })?;
+    let connector = tokio_rustls::TlsConnector::from(proxy_tls_config());
+    let mut tls = connector
+        .connect(server_name, tcp)
+        .await
+        .map_err(tls_proxy_io)?;
+    http_connect_async(
+        &mut tls,
+        target_host,
+        target_port,
+        &proxy.username,
+        &proxy.password,
+    )
+    .await?;
+    Ok(tls)
+}
+
+/// TLS 还没握上就断了，多半是把明文代理选成了 HTTPS。
+fn tls_proxy_io(err: io::Error) -> anyhow::Error {
+    if looks_like_plaintext_proxy_tls_fail(&err) {
+        AppError::ProxyTlsToProxyFailed.into()
+    } else {
+        AppError::ProxyHandshakeFailed {
+            detail: err.to_string(),
+        }
+        .into()
+    }
+}
+
+/// CONNECT 阶段的 IO 错误。这时 TLS 已经握上，不再提示改选 HTTP。
+fn connect_io(err: io::Error) -> anyhow::Error {
+    AppError::ProxyHandshakeFailed {
+        detail: err.to_string(),
+    }
+    .into()
+}
+
+/// 在已经加密的代理流上发 CONNECT。读响应时停在头结束，避免吃掉后面的 SSH。
+async fn http_connect_async<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    host: &str,
+    port: u16,
+    username: &str,
+    password: &str,
+) -> AnyResult<()> {
+    let req = http_connect_request(host, port, username, password);
+    stream.write_all(req.as_bytes()).await.map_err(connect_io)?;
+    stream.flush().await.map_err(connect_io)?;
+    let headers = read_http_headers_async(stream).await.map_err(connect_io)?;
+    let status = parse_http_status(&headers).ok_or_else(|| {
+        anyhow::Error::from(AppError::ProxyHandshakeFailed {
+            detail: "invalid HTTP CONNECT response".into(),
+        })
+    })?;
+    if status == 200 {
+        return Ok(());
+    }
+    if status == 407 {
+        bail!(AppError::ProxyAuthRequired);
+    }
+    bail!(AppError::ProxyConnectRejected { status })
+}
+
+fn http_connect_request(host: &str, port: u16, username: &str, password: &str) -> String {
+    let authority = format_connect_authority(host, port);
+    let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+    if proxy_auth_configured(username, password) {
+        let token = BASE64_STANDARD.encode(format!("{username}:{password}"));
+        req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
+    }
+    req.push_str("\r\n");
+    req
+}
+
+async fn read_http_headers_async<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        stream.read_exact(&mut byte).await?;
+        buf.push(byte[0]);
+        if buf.len() > 64 * 1024 {
+            return Err(io::Error::other("proxy HTTP response too large"));
+        }
+        if buf.ends_with(b"\r\n\r\n") {
+            return Ok(buf);
+        }
+    }
 }
 
 /// 按代理类型做成 HTTP CONNECT 或 SOCKS5 Dialer。`https` 表示先对代理做 TLS。
@@ -252,13 +433,7 @@ fn http_connect<S: Read + Write>(
     username: &str,
     password: &str,
 ) -> RedisResult<()> {
-    let authority = format_connect_authority(host, port);
-    let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
-    if !username.is_empty() || !password.is_empty() {
-        let token = BASE64_STANDARD.encode(format!("{username}:{password}"));
-        req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
-    }
-    req.push_str("\r\n");
+    let req = http_connect_request(host, port, username, password);
     stream.write_all(req.as_bytes())?;
     stream.flush()?;
 

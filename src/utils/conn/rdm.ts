@@ -639,13 +639,13 @@ function mapTinyItemToUiConn(o: TinyRaw): UiConn | 'skip-unix' {
         },
   })
   if (!unix) return conn
-  // 套接字与集群 / 哨兵 / SSL / 代理互斥；SSH 保留，用来从 Windows 连远端路径
+  // 套接字与集群 / 哨兵 / TLS 互斥。没开 SSH 时也不能带代理；开了则代理只连跳板。
   conn.network = 'unix'
   conn.socketPath = sock
   conn.cluster = false
   conn.ssl = false
   conn.sentinel = false
-  conn.proxy = false
+  if (!conn.ssh) conn.proxy = false
   return conn
 }
 
