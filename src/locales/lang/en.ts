@@ -238,11 +238,11 @@ export default {
     socketPathAbs: 'Path must start with /',
     username: 'User',
     password: 'Password',
-    ssl: 'SSL Options',
+    ssl: 'TLS Options',
     sslOption: {
-      cert: 'Certificate',
-      key: 'Private Key',
-      ca: 'CA Certificate',
+      cert: 'Cert File',
+      key: 'Key File',
+      ca: 'CA Cert File',
       certHint: 'PEM public key file',
       keyHint: 'PEM private key file',
       caHint: 'PEM CA file',
@@ -345,7 +345,7 @@ export default {
     sshTip:
       'Connect to Redis server via SSH tunnel, applicable to the following scenarios<br/>• Redis server is on intranet and cannot be accessed directly<br/>• Need to access Redis through jump server/bastion host<br/>• Need encrypted transmission channel for security<br/>• Works with standalone, cluster, and sentinel',
     sslTip:
-      'Used when Redis server has TLS/SSL port enabled<br/>• Need to set tls-port instead of port in Redis configuration<br/>• May need to provide client certificate and private key<br/>• Used to encrypt transmission channel and prevent data theft',
+      'Used when Redis server has TLS port enabled<br/>• Need to set tls-port instead of port in Redis configuration<br/>• May need to provide client certificate and private key<br/>• Used to encrypt transmission channel and prevent data theft',
     readonlyTip:
       'After enabling read-only mode<br/>• All edit, delete, and write buttons are hidden<br/>• Only allows viewing and reading Redis data<br/>• Can dynamically switch read-only/writable mode by the lock icon',
     clusterTip:
@@ -1608,8 +1608,8 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
     connection_lock_timeout: 'Connection lock timeout, please try again later',
     cluster_db_switch_not_supported:
       'Cluster mode does not support switching DB; change the initial DB in connection settings and reconnect',
-    tls_not_enabled: 'The server does not have TLS enabled; please uncheck SSL',
-    ssl_required: 'The server has TLS enabled; please check SSL',
+    tls_not_enabled: 'The server does not have TLS enabled; please uncheck TLS',
+    ssl_required: 'The server has TLS enabled; please check TLS',
     sentinel_master_not_found: 'Sentinel did not find master "{name}"',
     cluster_nodes_unreachable:
       'Cluster connection timed out ({timeout_secs}s): the announced node addresses are unreachable from this machine. This usually means cluster-announce-ip is set to 127.0.0.1 or a private IP; set it to an address the client can reach and retry. For large or high-latency clusters, you can also increase the connection timeout in settings',
@@ -1643,7 +1643,7 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
     ssh_and_proxy_mutually_exclusive: 'SSH and network proxy cannot be enabled together',
     unix_socket_path_required: 'Unix socket path is required',
     unix_socket_path_invalid: 'Unix socket path must be absolute (start with /)',
-    unix_socket_incompatible: 'Unix socket cannot be used with cluster, sentinel, SSL, or proxy',
+    unix_socket_incompatible: 'Unix socket cannot be used with cluster, sentinel, TLS, or proxy',
     unix_socket_platform_unsupported:
       'This system cannot connect to a local Unix socket. Use SSH to reach a remote socket path',
     proxy_mode_not_supported: 'Unsupported proxy mode: {mode}',

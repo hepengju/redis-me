@@ -830,7 +830,7 @@ function applyAdvanced() {
                   raw-content
                   :show-after="tipShowAfter"
                   :content="t('conn.sslTip')">
-                  <span>SSL</span>
+                  <span>TLS</span>
                 </el-tooltip>
               </el-checkbox>
               <el-checkbox v-model="form.ssh">

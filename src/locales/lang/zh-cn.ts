@@ -233,7 +233,7 @@ export default {
     socketPathAbs: '路径须以 / 开头',
     username: '用户',
     password: '密码',
-    ssl: 'SSL设置',
+    ssl: 'TLS设置',
     sslOption: {
       cert: '证书',
       key: '私钥',
@@ -335,7 +335,7 @@ export default {
 
     sshTip: `通过SSH隧道连接Redis服务器，适用于以下场景<br/>• Redis服务器在内网，无法直接访问<br/>• 需要通过跳板机/堡垒机访问Redis<br/>• 需要加密传输通道保障安全<br/>• 支持单机、集群、哨兵`,
     sslTip:
-      'Redis服务器开启了TLS/SSL端口时使用<br/>• 需要在Redis配置中设置 tls-port 而非 port<br/>• 可能需要提供客户端证书和私钥<br/>• 用于加密传输通道，防止数据被窃听',
+      'Redis服务器开启了TLS端口时使用<br/>• 需要在Redis配置中设置 tls-port 而非 port<br/>• 可能需要提供客户端证书和私钥<br/>• 用于加密传输通道，防止数据被窃听',
     readonlyTip:
       '启用只读模式后<br/>• 所有编辑、删除、写入按钮被隐藏<br/>• 仅允许查看和读取Redis数据<br/>• 可通过锁图标动态切换只读/可写模式',
     clusterTip:
@@ -1580,8 +1580,8 @@ FT.SEARCH、CLIENT LIST、FT.AGGREGATE、FT.INFO 的结果可以切成表。`,
     connection_not_found: '连接 {id} 不存在',
     connection_lock_timeout: '获取连接超时，请稍后重试',
     cluster_db_switch_not_supported: '集群模式不支持切换 DB，请在连接配置中修改初始库后重连',
-    tls_not_enabled: '服务端未开启 TLS，请取消勾选 SSL',
-    ssl_required: '服务端已开启 TLS，请勾选 SSL',
+    tls_not_enabled: '服务端未开启 TLS，请取消勾选 TLS',
+    ssl_required: '服务端已开启 TLS，请勾选 TLS',
     sentinel_master_not_found: '哨兵未找到主节点 "{name}"',
     cluster_nodes_unreachable:
       '集群建连超时（{timeout_secs}s）：拓扑通告的节点地址无法从本机访问，多为 cluster-announce-ip 配成了 127.0.0.1 或内网 IP，请改为客户端可达的地址后重试；若集群节点多或链路慢，也可在设置中调大建连超时',
@@ -1614,7 +1614,7 @@ FT.SEARCH、CLIENT LIST、FT.AGGREGATE、FT.INFO 的结果可以切成表。`,
     ssh_and_proxy_mutually_exclusive: 'SSH 与网络代理不能同时开启',
     unix_socket_path_required: '请填写 Unix 套接字路径',
     unix_socket_path_invalid: 'Unix 套接字路径须为绝对路径（以 / 开头）',
-    unix_socket_incompatible: 'Unix 套接字不能与集群、哨兵、SSL 或代理同时使用',
+    unix_socket_incompatible: 'Unix 套接字不能与集群、哨兵、TLS 或代理同时使用',
     unix_socket_platform_unsupported: '当前系统不能直连 Unix 套接字，请改用 SSH 连接远端路径',
     proxy_mode_not_supported: '不支持的代理模式: {mode}',
     proxy_type_not_supported: '不支持的代理类型: {proxy_type}',
