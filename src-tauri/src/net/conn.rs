@@ -6,7 +6,7 @@ use crate::net::system_proxy::{DetectOutcome, DetectedProxy, detect_system_proxy
 use crate::net::tls;
 use crate::support::error::AppError;
 use crate::support::util::{AnyResult, CLUSTER_COMMAND_RETRIES, parse_path};
-use anyhow::{Context, bail};
+use anyhow::bail;
 use log::{info, warn};
 use redis::cluster::{ClusterClient, ClusterConfig, ClusterConnection};
 use redis::{
@@ -840,7 +840,7 @@ fn get_client_sentinel(
     };
     let port: u16 = port_str
         .parse()
-        .with_context(|| format!("哨兵返回的主节点端口无效: {port_str}"))?;
+        .map_err(|_| AppError::SentinelMasterPortInvalid { port: port_str })?;
     info!("哨兵发现主节点 {ip}:{port}");
 
     let mut master_conf = conf.clone();
@@ -928,17 +928,28 @@ fn apply_cluster_command_timeout(
     Ok(conn)
 }
 
+/// 读一张 TLS 文件。失败时带上系统错误，文案由前端按错误码翻译。
+fn read_tls_file(path: &str, to_err: impl FnOnce(String) -> AppError) -> AnyResult<Vec<u8>> {
+    fs::read(parse_path(path)).map_err(|e| anyhow::Error::from(to_err(e.to_string())))
+}
+
 // 获取证书。v1 CA 装不进 rustls trust store，直接跳过（见 22_tls-x509-v1-compat.md）。
 fn get_tls_certs(ssl_option: SslOption) -> AnyResult<Option<TlsCertificates>> {
     if ssl_option.key.is_empty() && ssl_option.cert.is_empty() && ssl_option.ca.is_empty() {
         return Ok(None);
     };
-    let cert_vec8 = fs::read(parse_path(&ssl_option.cert)).context("公钥文件读取失败")?;
-    let key_vec8 = fs::read(parse_path(&ssl_option.key)).context("私钥文件读取失败")?;
+    let cert_vec8 = read_tls_file(&ssl_option.cert, |detail| AppError::TlsCertReadFailed {
+        detail,
+    })?;
+    let key_vec8 = read_tls_file(&ssl_option.key, |detail| AppError::TlsKeyReadFailed {
+        detail,
+    })?;
     let root_cert = if ssl_option.ca.is_empty() {
         None
     } else {
-        let ca_bytes = fs::read(parse_path(&ssl_option.ca)).context("授权文件读取失败")?;
+        let ca_bytes = read_tls_file(&ssl_option.ca, |detail| AppError::TlsCaReadFailed {
+            detail,
+        })?;
         if tls::is_x509_v1_pem(&ca_bytes) {
             // v1 装不进 rustls trust store。允许不安全时本来也不校验；要校验时这张 CA 不会生效。
             info!(

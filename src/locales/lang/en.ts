@@ -243,12 +243,12 @@ export default {
       cert: 'Cert File',
       key: 'Key File',
       ca: 'CA Cert File',
-      certHint: 'PEM public key file',
-      keyHint: 'PEM private key file',
-      caHint: 'PEM CA file',
+      certHint: 'PEM certificate',
+      keyHint: 'PEM private key',
+      caHint: 'PEM CA certificate',
       insecure: 'Allow insecure connection',
       insecureTip:
-        'Skip server certificate and hostname checks. Needed for self-signed certificates, or when connecting by IP.<br/>Uncheck to verify against the system trust store and the CA file above.',
+        'Skip server certificate and hostname checks. Needed for self-signed certificates, or when connecting by IP.<br/>Uncheck to verify against the system trust store and the CA certificate above.',
       sni: 'Server Name',
       sniHint: 'SNI domain, empty uses host',
       sniTip:
@@ -1609,7 +1609,11 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
       'Cluster mode does not support switching DB; change the initial DB in connection settings and reconnect',
     tls_not_enabled: 'The server does not have TLS enabled; please uncheck TLS',
     ssl_required: 'The server has TLS enabled; please check TLS',
+    tls_cert_read_failed: 'Failed to read the certificate: {detail}',
+    tls_key_read_failed: 'Failed to read the private key: {detail}',
+    tls_ca_read_failed: 'Failed to read the CA certificate: {detail}',
     sentinel_master_not_found: 'Sentinel did not find master "{name}"',
+    sentinel_master_port_invalid: 'Sentinel returned an invalid master port: {port}',
     cluster_nodes_unreachable:
       'Cluster connection timed out ({timeout_secs}s): the announced node addresses are unreachable from this machine. This usually means cluster-announce-ip is set to 127.0.0.1 or a private IP; set it to an address the client can reach and retry. For large or high-latency clusters, you can also increase the connection timeout in settings',
     key_not_found: '"{key}" not found',

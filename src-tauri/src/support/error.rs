@@ -31,9 +31,25 @@ pub enum AppError {
     TlsNotEnabled,
     /// 未勾 SSL，但对端是 TLS（明文被 RST，且 TLS 探测确认）
     SslRequired,
+    /// 连接里的证书文件读不到
+    TlsCertReadFailed {
+        detail: String,
+    },
+    /// 连接里的私钥文件读不到
+    TlsKeyReadFailed {
+        detail: String,
+    },
+    /// 连接里的 CA 证书文件读不到
+    TlsCaReadFailed {
+        detail: String,
+    },
     /// 哨兵 GET-MASTER-ADDR-BY-NAME 未返回该主节点
     SentinelMasterNotFound {
         name: String,
+    },
+    /// 哨兵返回的主节点端口不是合法端口号
+    SentinelMasterPortInvalid {
+        port: String,
     },
     /// 集群拓扑里的通告地址客户端不可达（如 cluster-announce-ip 配成 127.0.0.1/内网 IP），
     /// 建连在墙钟上限内仍未完成
