@@ -298,7 +298,8 @@ function open(modeValue: 'add' | 'edit', data?: UiConn) {
   mode.value = modeValue
   if (data) {
     const newData = cloneDeep(data)
-    // 新增时给了数据，则是复制连接。id / name 重置；meta 仅保留分组（同组复制）
+    // 新增时给了数据，则是复制连接。id / name 重置。
+    // meta 只留分组：协议、键分隔符、命令映射、极简模式故意不复制，避免把原连接的高级设置带过去。
     if (modeValue === 'add') {
       newData.id = nanoid()
       newData.name = data.name + '-' + t('copy')

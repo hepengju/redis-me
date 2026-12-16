@@ -75,7 +75,7 @@ api_model!(
         ssh: bool,
         ssh_option: SshOption,
 
-        // 网络代理（与 ssh 互斥）；缺省视为未开，不影响旧连接
+        // 网络代理。与 SSH 同时开启时只用来连跳板；缺省视为未开，不影响旧连接
         #[serde(default)]
         proxy: bool,
         #[serde(default)]
