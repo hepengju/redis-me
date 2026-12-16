@@ -47,7 +47,7 @@ const objectRows = computed<InfoRow[]>(() => {
 
   const idleUnavailable = !!data.idleTimeError
   const idleValue =
-    data.idleTime !== null
+    data.idleTime != null
       ? `${data.idleTime} ${t('timeUnit.second', data.idleTime)} (${meHumanSeconds(data.idleTime)})`
       : na
   const idleTip = idleUnavailable

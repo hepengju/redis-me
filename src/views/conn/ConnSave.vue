@@ -333,7 +333,7 @@ function open(modeValue: 'add' | 'edit', data?: UiConn) {
 const share = inject(shareProvideKey)!
 const formRef = useTemplateRef('formRef')
 function submit() {
-  formRef.value.validate((valid: boolean) => {
+  formRef.value?.validate((valid: boolean) => {
     if (!valid) return
     // db 未填时默认赋值 0
     if (form.db == null) form.db = 0
@@ -481,7 +481,7 @@ const redisUrl = computed(() =>
 
 // 测试连接：整弹窗 loading，避免按钮变宽挤动底栏
 function testConn() {
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
     // db 未填时默认赋值 0
     if (form.db == null) form.db = 0

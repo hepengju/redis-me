@@ -36,8 +36,8 @@ macro_rules! api_commands {
         $(;)?
     ) => {
         $(
+            // tauri-specta rc.30 从 #[command] 签名推断类型，不再挂 #[specta]
             #[command]
-            #[specta]
             pub fn $name(
                 app_handle: AppHandle,
                 id: &str,

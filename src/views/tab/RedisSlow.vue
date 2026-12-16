@@ -120,7 +120,7 @@ function openEditDialog() {
 }
 
 async function saveSlowParam() {
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
 
     editLoading.value = true

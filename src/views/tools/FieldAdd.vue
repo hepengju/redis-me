@@ -174,7 +174,7 @@ function bindFieldTtlRef(item: object) {
   }
 }
 function submit() {
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
 
     const keyViewFmt = form.value.keyFmt as ViewBytesFormat

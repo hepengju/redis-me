@@ -8,7 +8,6 @@ use crate::api::*;
 use crate::client::state::AppState;
 use chrono::Local;
 use log::{LevelFilter, Record};
-use rustls::crypto::ring::default_provider;
 #[cfg(any(debug_assertions, test))]
 use specta_typescript::Typescript;
 use std::fmt::Arguments;
@@ -90,9 +89,13 @@ fn window_state() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// 安装 rustls 的默认加密实现，后面的 TLS 连接要用。
+/// 安装 rustls 的默认加密实现。Redis TLS 和代理 TLS 都走这份。
 fn install_rustls() {
-    default_provider()
+    // ring 的 default_provider 在 0.23.48 起弃用（没有后量子算法）。
+    // 不用 aws-lc-rs：它要在本机编译 C。
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    provider
         .install_default()
         .expect("Failed to install rustls crypto provider");
 }
@@ -133,7 +136,7 @@ fn app_setup(
     specta_builder: Builder<tauri::Wry>,
 ) -> impl FnOnce(&mut tauri::App) -> Result<(), Box<dyn std::error::Error>> + Send {
     move |app| {
-        specta_builder.mount_events(app);
+        specta_builder.mount_events(app)?;
         show_main_window(app)
     }
 }

@@ -283,7 +283,7 @@ async function editConfig(row: ConfigTableRow) {
 }
 
 async function configSet() {
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
 
     editLoading.value = true

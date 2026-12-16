@@ -530,10 +530,17 @@ fn wrap_proxy_tls(tcp: TcpStream, proxy_host: &str) -> io::Result<TlsProxyStream
 fn proxy_tls_config() -> Arc<ClientConfig> {
     static CFG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     CFG.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let supported = rustls::crypto::ring::default_provider().signature_verification_algorithms;
+        // 进程里可能已经装过；再装一次，保证只走到代理 TLS 时也有 provider。
+        // ring 的 default_provider 在 0.23.48 起弃用（没有后量子）。不用 aws-lc-rs：它要在本机编译 C。
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let supported = provider.signature_verification_algorithms;
+        let _ = provider.clone().install_default();
+        let builder = ClientConfig::builder_with_provider(provider.into())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default TLS versions");
         Arc::new(
-            ClientConfig::builder()
+            builder
                 .dangerous()
                 .with_custom_certificate_verifier(Arc::new(NoCert { supported }))
                 .with_no_client_auth(),

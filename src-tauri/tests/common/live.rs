@@ -269,7 +269,10 @@ pub fn open_live(conf: &ConnConfig) -> Result<Box<dyn MeClient>, String> {
 fn install_rustls() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        // 带 tls-rustls 的进程不装 provider，建连时会 panic
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // 带 tls-rustls 的进程不装 provider，建连时会 panic。
+        // ring 的 default_provider 已弃用（没有后量子）；不用 aws-lc-rs，它要在本机编译 C。
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
     });
 }

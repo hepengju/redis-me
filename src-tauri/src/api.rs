@@ -6,7 +6,6 @@ use crate::support::app_store;
 use crate::support::capabilities::ServerCapabilities;
 use crate::support::error::AppError;
 use crate::support::util::*;
-use specta::specta;
 use std::collections::HashMap;
 use tauri::utils::platform::current_exe;
 use tauri::{AppHandle, Manager, State, Webview, command};
@@ -111,14 +110,12 @@ api_commands!(
 // 默认示例
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[command]
-#[specta]
 pub fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
 // 应用程序目录
 #[command]
-#[specta]
 pub fn app_dir() -> ApiResult<String> {
     match current_exe() {
         Ok(path) => Ok(path.parent().unwrap().to_string_lossy().to_string()),
@@ -128,14 +125,12 @@ pub fn app_dir() -> ApiResult<String> {
 
 /// 是否通过应用商店类渠道安装（内置更新应关闭）：Win MSIX / macOS MAS / Linux Flatpak·Snap。
 #[command]
-#[specta]
 pub fn is_app_store() -> bool {
     app_store::detect()
 }
 
 /// 按给定顺序检查更新。顺序由前端按更新源设置排好，每个地址单独计超时。
 #[command]
-#[specta]
 pub async fn check_app_update(
     webview: Webview,
     endpoints: Vec<String>,
@@ -146,7 +141,6 @@ pub async fn check_app_update(
 
 /// 更新安装完成后重启。macOS 上延迟 `open` 再退出，避免 single-instance 与 `relaunch()` 竞态。
 #[command]
-#[specta]
 pub fn restart_after_update(app: AppHandle) -> ApiResult<()> {
     #[cfg(target_os = "macos")]
     {
@@ -169,7 +163,6 @@ pub fn restart_after_update(app: AppHandle) -> ApiResult<()> {
 
 // 测试连接
 #[command]
-#[specta]
 pub fn test_conn(app_handle: AppHandle, conf: ConnConfig) -> ApiResult<()> {
     let (connect_timeout, _) = app_timeouts(&app_handle);
     to_api_result(crate::net::conn::test_conn(&conf, connect_timeout))
@@ -177,14 +170,12 @@ pub fn test_conn(app_handle: AppHandle, conf: ConnConfig) -> ApiResult<()> {
 
 /// 勾选「使用系统代理」时检测一次，供表单只读展示。建连时会再检测。
 #[command]
-#[specta]
 pub fn detect_system_proxy() -> ApiResult<SystemProxyDetect> {
     Ok(system_proxy::detect_for_ui())
 }
 
 // 哨兵模式获取主节点列表
 #[command]
-#[specta]
 pub fn masters(app_handle: AppHandle, conf: ConnConfig) -> ApiResult<Vec<HashMap<String, String>>> {
     let (connect_timeout, command_timeout) = app_timeouts(&app_handle);
     to_api_result(crate::net::conn::sentinel_masters(
@@ -196,7 +187,6 @@ pub fn masters(app_handle: AppHandle, conf: ConnConfig) -> ApiResult<Vec<HashMap
 
 /// 信息页哨兵拓扑。按连接 id 取出哨兵地址，临时连哨兵查询，不占用主库会话。
 #[command]
-#[specta]
 pub fn sentinel_topology(app_handle: AppHandle, id: &str) -> ApiResult<SentinelTopology> {
     let (connect_timeout, command_timeout) = app_timeouts(&app_handle);
     to_api_result((|| {
@@ -213,21 +203,18 @@ pub fn sentinel_topology(app_handle: AppHandle, id: &str) -> ApiResult<SentinelT
 
 // 连接信息发送到后端
 #[command]
-#[specta]
 pub fn conn_list(app_handle: AppHandle, conn_list: Vec<ConnConfig>) -> ApiResult<()> {
     to_api_result(app_handle.conn_list(conn_list))
 }
 
 // 全局应用设置同步到后端（建连/命令超时等）
 #[command]
-#[specta]
 pub fn app_settings(app_handle: AppHandle, app_settings: AppSettings) -> ApiResult<()> {
     to_api_result(app_handle.app_settings(app_settings))
 }
 
 // 连接
 #[command]
-#[specta]
 pub fn connect(app_handle: AppHandle, id: &str) -> ApiResult<ServerCapabilities> {
     let client = app_handle
         .connect(app_handle.clone(), id)
@@ -238,14 +225,12 @@ pub fn connect(app_handle: AppHandle, id: &str) -> ApiResult<ServerCapabilities>
 
 // 断开
 #[command]
-#[specta]
 pub fn disconnect(app_handle: AppHandle, id: &str) -> ApiResult<()> {
     to_api_result(app_handle.disconnect(id))
 }
 
 /// 跨连接键传输：开始前探测 DUMP/RESTORE 或 TYPE。
 #[command]
-#[specta]
 pub fn migrate_probe(
     app_handle: AppHandle,
     param: RedisMigrateProbe,
@@ -258,7 +243,6 @@ pub fn migrate_probe(
 
 /// 跨连接键传输：后台新建两端连接并串行复制键；进度事件 `migrate`。
 #[command]
-#[specta]
 pub fn migrate_keys(app_handle: AppHandle, param: RedisMigrateParam) -> ApiResult<()> {
     to_api_result(crate::client::ops::migrate::migrate_keys_start(
         app_handle, param,
@@ -267,7 +251,6 @@ pub fn migrate_keys(app_handle: AppHandle, param: RedisMigrateParam) -> ApiResul
 
 /// 取消正在进行的键传输。
 #[command]
-#[specta]
 pub fn migrate_stop(app_handle: AppHandle) -> ApiResult<()> {
     crate::client::ops::migrate::migrate_stop(&app_handle);
     Ok(())

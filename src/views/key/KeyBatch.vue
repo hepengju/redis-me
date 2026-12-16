@@ -114,7 +114,7 @@ const rules = computed((): Record<string, FormItemRule[]> => {
 // 提交数据
 const formRef = useTemplateRef('formRef')
 function submit() {
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
 
     loading.value = true

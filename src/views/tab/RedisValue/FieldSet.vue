@@ -400,7 +400,7 @@ const fieldTtlRef = useTemplateRef<{
 }>('fieldTtlRef')
 function submit() {
   if (!canSaveField.value) return
-  formRef.value.validate(async (valid: boolean) => {
+  formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
 
     const { type: _type, wireFieldKey, ...rest } = form.value

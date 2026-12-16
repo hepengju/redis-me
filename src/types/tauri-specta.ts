@@ -2,32 +2,33 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
 	greet: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("greet", { name }, options),
 	appDir: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("app_dir", undefined, options)),
-	/**  是否通过应用商店类渠道安装（内置更新应关闭）：Win MSIX / macOS MAS / Linux Flatpak·Snap。 */
+	/** 是否通过应用商店类渠道安装（内置更新应关闭）：Win MSIX / macOS MAS / Linux Flatpak·Snap。 */
 	isAppStore: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("is_app_store", undefined, options),
-	/**  更新安装完成后重启。macOS 上延迟 `open` 再退出，避免 single-instance 与 `relaunch()` 竞态。 */
+	/** 更新安装完成后重启。macOS 上延迟 `open` 再退出，避免 single-instance 与 `relaunch()` 竞态。 */
 	restartAfterUpdate: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("restart_after_update", undefined, options)),
-	/**  按给定顺序检查更新。顺序由前端按更新源设置排好，每个地址单独计超时。 */
+	/** 按给定顺序检查更新。顺序由前端按更新源设置排好，每个地址单独计超时。 */
 	checkAppUpdate: (endpoints: string[], timeoutMs: number, options?: InvokeOptions) => typedError<AppUpdateMetadata_Serialize | null, string>(__TAURI_INVOKE("check_app_update", { endpoints, timeoutMs }, options)),
 	testConn: (conf: ConnConfig_Deserialize, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("test_conn", { conf }, options)),
-	/**  勾选「使用系统代理」时检测一次，供表单只读展示。建连时会再检测。 */
+	/** 勾选「使用系统代理」时检测一次，供表单只读展示。建连时会再检测。 */
 	detectSystemProxy: (options?: InvokeOptions) => typedError<SystemProxyDetect, string>(__TAURI_INVOKE("detect_system_proxy", undefined, options)),
 	masters: (conf: ConnConfig_Deserialize, options?: InvokeOptions) => typedError<{ [key in string]: string }[], string>(__TAURI_INVOKE("masters", { conf }, options)),
-	/**  信息页哨兵拓扑。按连接 id 取出哨兵地址，临时连哨兵查询，不占用主库会话。 */
+	/** 信息页哨兵拓扑。按连接 id 取出哨兵地址，临时连哨兵查询，不占用主库会话。 */
 	sentinelTopology: (id: string, options?: InvokeOptions) => typedError<SentinelTopology, string>(__TAURI_INVOKE("sentinel_topology", { id }, options)),
 	connList: (connList: ConnConfig_Deserialize[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("conn_list", { connList }, options)),
 	appSettings: (appSettings: AppSettings_Deserialize, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("app_settings", { appSettings }, options)),
 	connect: (id: string, options?: InvokeOptions) => typedError<ServerCapabilities, string>(__TAURI_INVOKE("connect", { id }, options)),
 	disconnect: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("disconnect", { id }, options)),
-	/**  跨连接键传输：开始前探测 DUMP/RESTORE 或 TYPE。 */
+	/** 跨连接键传输：开始前探测 DUMP/RESTORE 或 TYPE。 */
 	migrateProbe: (param: RedisMigrateProbe, options?: InvokeOptions) => typedError<MigrateProbeResult, string>(__TAURI_INVOKE("migrate_probe", { param }, options)),
-	/**  跨连接键传输：后台新建两端连接并串行复制键；进度事件 `migrate`。 */
+	/** 跨连接键传输：后台新建两端连接并串行复制键；进度事件 `migrate`。 */
 	migrateKeys: (param: RedisMigrateParam_Deserialize, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("migrate_keys", { param }, options)),
-	/**  取消正在进行的键传输。 */
+	/** 取消正在进行的键传输。 */
 	migrateStop: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("migrate_stop", undefined, options)),
 	dbList: (id: string, options?: InvokeOptions) => typedError<RedisDB[], string>(__TAURI_INVOKE("db_list", { id }, options)),
 	selectDb: (id: string, db: number, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("select_db", { id, db }, options)),
@@ -119,6 +120,42 @@ export const commands = {
 	flushAll: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("flush_all", { id }, options)),
 	commandLogs: (id: string, limit: number | null, options?: InvokeOptions) => typedError<CommandLogEntry_Serialize[], string>(__TAURI_INVOKE("command_logs", { id, limit }, options)),
 	commandLogsClear: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("command_logs_clear", { id }, options)),
+};
+
+/** Built-in Tauri events */
+export const tauriEvents = {
+	/** A window was resized. Payload: the new inner size, in physical pixels. */
+	windowResized: makeEvent<{ width: number; height: number }>("tauri://resize"),
+	/** A window moved. Payload: the new outer position, in physical pixels. */
+	windowMoved: makeEvent<{ x: number; y: number }>("tauri://move"),
+	/** The user requested that a window close. */
+	windowCloseRequested: makeEvent<null>("tauri://close-requested"),
+	/** A window was destroyed. */
+	windowDestroyed: makeEvent<null>("tauri://destroyed"),
+	/** A window gained focus. */
+	windowFocus: makeEvent<null>("tauri://focus"),
+	/** A window lost focus. */
+	windowBlur: makeEvent<null>("tauri://blur"),
+	/** The scale factor of the monitor a window is on changed. Payload: the new scale factor and inner size, in physical pixels. */
+	windowScaleFactorChanged: makeEvent<{ scaleFactor: number; size: { width: number; height: number } }>("tauri://scale-change"),
+	/** The system or window theme changed. */
+	windowThemeChanged: makeEvent<"light" | "dark">("tauri://theme-changed"),
+	/** A window was created. */
+	windowCreated: makeEvent<{ label: string }>("tauri://window-created"),
+	/** A window's event loop was suspended. Mobile only. */
+	windowSuspended: makeEvent<null>("tauri://suspended"),
+	/** A window's event loop was resumed. Mobile only. */
+	windowResumed: makeEvent<null>("tauri://resumed"),
+	/** A webview was created. */
+	webviewCreated: makeEvent<{ label: string }>("tauri://webview-created"),
+	/** The user dragged files onto a window. Payload: the dragged paths and the pointer position. */
+	dragEnter: makeEvent<{ paths: string[]; position: { x: number; y: number } }>("tauri://drag-enter"),
+	/** The user is moving dragged files over a window. Payload: the pointer position. */
+	dragOver: makeEvent<{ position: { x: number; y: number } }>("tauri://drag-over"),
+	/** The user dropped files onto a window. Payload: the dropped paths and the pointer position. */
+	dragDrop: makeEvent<{ paths: string[]; position: { x: number; y: number } }>("tauri://drag-drop"),
+	/** The drag operation left a window or was cancelled. */
+	dragLeave: makeEvent<null>("tauri://drag-leave"),
 };
 
 /* Types */
@@ -1484,4 +1521,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

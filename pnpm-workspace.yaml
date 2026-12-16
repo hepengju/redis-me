@@ -5,13 +5,13 @@ allowBuilds:
   # vite-plus / vitepress / vitest 间接依赖的原生二进制
   esbuild: true
 
-# 默认 1440 分钟内新发布的包不能装。vite-plus 1.0.0 当天发布，关掉等待
-# minimumReleaseAge: 0
+# 默认 1440 分钟内新发布的包不能装。工具链当天发版也要能装上，不等待。
+minimumReleaseAge: 0
 
 # vite 别名统一走 catalog：项目仅用 vite-plus（vite.config.ts 从 vite-plus 引入 defineConfig），不直接依赖 vite；
 # override 只作用于插件/vitest 的 vite peer，把它们统一别名到 vite-plus-core，避免 autoInstallPeers 拉入真实 vite 造成双实例。
-# vite-plus 1.7 起 core 版本号编码内置 Vite（8.3.8000 = Vite 8.3.8），不再和 vite-plus 同号。
-# 1.8.0 对应 core 8.3.8001。
+# vite-plus 1.7 起 core 版本号编码内置 Vite（8.4.4000 = Vite 8.4.4），不再和 vite-plus 同号。
+# 1.11.0 对应 core 8.4.4000。
 # （注：不要在 package.json 里再写 vite: catalog: 直接依赖，否则与本 override 在全新解析时冲突、被误解析成 vite@<version>）
 # Codemirror 已不再经 vue-codemirror6 的 peer 引入，无需版本 override
 overrides:
@@ -21,24 +21,5 @@ overrides:
 patchedDependencies:
   java-object-serialization@0.1.2: patches/java-object-serialization@0.1.2.patch
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
-  vite-plus: 1.8.0
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: '*'
-minimumReleaseAgeExclude:
-  - vite-plus
-  - '@voidzero-dev/*'
-  - oxlint
-  - '@oxlint/*'
-  - oxlint-tsgolint
-  - '@oxlint-tsgolint/*'
-  - oxfmt
-  - '@oxfmt/*'
-  - vitest
-  - '@vitest/*'
-  - '@intlify/*'
-  - '@vitejs/plugin-vue'
-  - vue-i18n
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
+  vite-plus: 1.11.0
