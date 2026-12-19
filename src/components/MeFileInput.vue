@@ -25,7 +25,11 @@ const defaultExt = computed(() => dialogExtensions.value[0] ?? props.fileSuffix)
 
 async function openDialog(): Promise<void> {
   const exts = dialogExtensions.value
-  const filters = exts.length ? [{ name: '', extensions: exts }] : []
+  // Linux 门户（Snap/Flatpak）要求过滤器 name 非空；空串会让文件框直接打不开。
+  // 与 pickSavePath 一致：用扩展名大写作为显示名。TLS 选文件不传 filters，所以不受影响。
+  const filters = exts.length
+    ? [{ name: exts.map(ext => ext.toUpperCase()).join(', '), extensions: exts }]
+    : []
   let file: string | null = null
   if (props.filePrefix) {
     const fileName = buildTimestampedFileName(props.filePrefix, defaultExt.value)
