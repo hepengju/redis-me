@@ -2,6 +2,7 @@
 # WebKit 用 gnome-46-2404 里的，不要 stage，也不要写 layout。
 # deb 从已公开的 GitHub Release 下载，不使用本机文件。
 # Release 必须已发布（草稿没有公开地址）。本地在仓库根目录 snapcraft pack（LXD，不要 --destructive-mode）。
+# Release 公开后由 .github/workflows/snap.yml 打包并上传到商店 edge。
 name: redis-me
 title: RedisME
 base: core24

@@ -35,13 +35,16 @@ git push origin vX.Y.Z
 完成后告知用户：
 - tag 名与指向的 commit
 - Actions 查看地址：https://github.com/hepengju/redis-me/actions
-- Snap 还要等 GitHub Release 从草稿点成公开，再到 snapcraft.io 对这个提交手动构建；构建和审核完成后，在商店网页的 Releases 页把该版本的 amd64、arm64 发到通道
+- Snap 要等 GitHub Release 从草稿点成公开；公开后 `.github/workflows/snap.yml` 会打包 amd64、arm64 并上传到商店 `edge`。本机 `sudo snap install redis-me --edge` 验证后，在 https://snapcraft.io/redis-me/releases 把这两个修订发到 `stable`
+- 仓库须已配置 secret `SNAPCRAFT_STORE_CREDENTIALS`；若 Snap workflow 失败，可在 Actions 里对 `Snap Store` 用同一 tag 手动重跑
 
 ## Snap 商店
 
-打 tag 不会把 snap 送进商店。`snapcraft.yaml` 的 `version` 在打 tag 之前就改好并推上去。
+打 tag 不会把 snap 送进商店。`snapcraft.yaml` 的 `version` 在打 tag 之前就改好并推上去。`snap.yml` 必须已在默认分支 `master` 上，公开 Release 才会触发。
 
-发布通道用商店网页，不用在本机执行 `snapcraft release <修订版号>`：打开该 snap 的 Releases 页，把这次构建出来的 amd64 和 arm64 选中，发到 edge 或 stable。网页上能看到修订版号，任意电脑的浏览器都可以操作。
+商店凭据用 `snapcraft export-login --snaps=redis-me --acls=package_access,package_push,package_release` 导出，写入 GitHub secret `SNAPCRAFT_STORE_CREDENTIALS`，不要提交到仓库。
+
+自动流程只发到 `edge`。晋升 `stable` 仍用商店网页：打开该 snap 的 Releases 页，把这次的 amd64 和 arm64 选中发到 `stable`。网页上能看到修订版号，任意电脑的浏览器都可以操作。
 
 ## 不在此流程内（除非用户另提）
 
