@@ -1,5 +1,23 @@
 # 6.x Changelog
 
+## [v6.1.0 - SSH/TLS](https://mp.weixin.qq.com/s/uvDsbzfHQH4aDMnDdJtT1Q) <span class="changelog-date">2026-12-19</span>
+
+### ✨ Improvements
+
+- SSH login supports **SSH Agent** (ssh-agent on macOS and Linux; OpenSSH Agent or Pageant on Windows). The connection does not store the private key
+- SSH can reach a **jump host** through a proxy
+- TLS supports **Allow insecure connection** and **Server name** (SNI)
+- Stores: published to the Deepin and Snap stores on Linux
+- Other details
+  - Older connections without **Allow insecure connection** still skip verification by default
+  - Imports from AnotherRDM and TinyRDM keep the server name; TinyRDM's allow-insecure setting is kept too
+  - Sentinel **Query Names** sits in one group with the dropdown; spacing of the config blocks in the connection dialog is aligned
+  - The generate-password and copy buttons in the add-user dialog no longer wrap
+
+### 🐞 Bug Fixes
+
+- Fixed opening the config directory and the log directory doing nothing on Linux
+
 ## v6.0.1 <span class="changelog-date">2026-11-30</span>
 
 - Connection: the Unix socket path supports **file selection**

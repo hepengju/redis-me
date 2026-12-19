@@ -1,6 +1,6 @@
 # 6.x 更新日志
 
-## v6.1.0 - SSH/TLS完善 <span class="changelog-date">2026-12-19</span>
+## [v6.1.0 - SSH/TLS完善](https://mp.weixin.qq.com/s/uvDsbzfHQH4aDMnDdJtT1Q) <span class="changelog-date">2026-12-19</span>
 
 ### ✨ 新增优化
 
