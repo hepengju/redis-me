@@ -1,12 +1,13 @@
 # 6.x 更新日志
 
-## v6.1.0 - SSH/TLS完善 <span class="changelog-date">2026-12-20</span>
+## v6.1.0 - SSH/TLS完善 <span class="changelog-date">2026-12-19</span>
 
 ### ✨ 新增优化
 
 - SSH 登录支持 **SSH Agent**（macOS / Linux 的 ssh-agent，Windows 的 OpenSSH Agent 或 Pageant），连接里不存私钥
 - SSH 支持代理方式连接 **跳板**
 - TLS 支持 **允许不安全连接** 和 **服务器名**（SNI）
+- 商店：Linux 上架 Deepin 和 SNAP 商店
 - 其他细节
   - 旧连接没有「允许不安全连接」时仍默认跳过校验
   - 从 AnotherRDM、TinyRDM 导入时带上服务器名；TinyRDM 的允许不安全一并带上

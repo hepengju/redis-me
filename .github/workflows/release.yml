@@ -70,11 +70,11 @@ jobs:
           releaseBody: |
 
 
-            | OS | x64 | arm64 |
-            | --- | --- | --- |
-            | Windows | [Installer](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___x64-setup.exe) · [Portable](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___portable_x64.zip) | [Installer](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___arm64-setup.exe) · [Portable](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___portable_arm64.zip) |
-            | Mac | [Intel Mac](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___x64.dmg) | [Apple Silicon](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___aarch64.dmg) |
-            | Linux | [deb](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___amd64.deb) · [rpm](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME-__VERSION__-1.x86_64.rpm) · [AppImage](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___amd64.AppImage) | [deb](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___arm64.deb) · [rpm](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME-__VERSION__-1.aarch64.rpm) · [AppImage](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___aarch64.AppImage) |
+            | OS | x64 | arm64 | Store |
+            | --- | --- | --- | --- |
+            | Windows | [Installer](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___x64-setup.exe) · [Portable](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___portable_x64.zip) | [Installer](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___arm64-setup.exe) · [Portable](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___portable_arm64.zip) | [Microsoft Store](https://apps.microsoft.com/detail/9NG9X1RCMW4P) |
+            | Mac | [Intel Mac](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___x64.dmg) | [Apple Silicon](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___aarch64.dmg) | |
+            | Linux | [deb](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___amd64.deb) · [rpm](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME-__VERSION__-1.x86_64.rpm) · [AppImage](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___amd64.AppImage) | [deb](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___arm64.deb) · [rpm](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME-__VERSION__-1.aarch64.rpm) · [AppImage](https://github.com/hepengju/redis-me/releases/download/v__VERSION__/RedisME___VERSION___aarch64.AppImage) | [Snap Store](https://snapcraft.io/redis-me) |
           releaseDraft: true
           prerelease: false
           tauriScript: vp run tauri

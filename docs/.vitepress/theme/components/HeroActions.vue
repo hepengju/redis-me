@@ -14,6 +14,8 @@ const gitHost = computed(() => (isZh.value ? 'gitee' : 'github'))
 
 /** 与安装帮助文档一致 */
 const MS_STORE_URL = 'https://apps.microsoft.com/detail/9NG9X1RCMW4P'
+/** Linux Snap 商店页，下载菜单置顶，对应发行说明里的 Store 列 */
+const SNAP_STORE_URL = 'https://snapcraft.io/redis-me'
 
 /** 客户端检测 OS；SSR 与 Android 等未知平台默认 Windows */
 const detectedOs = ref('Windows')
@@ -92,6 +94,7 @@ const downloadMenu = computed(() => {
     {
       os: 'Linux',
       icon: Linux,
+      leadItem: { text: isZh.value ? 'Snap 商店' : 'Snap Store', link: SNAP_STORE_URL },
       items: [
         linuxItem('x64', 'deb', `RedisME_${version}_amd64.deb`),
         linuxItem('x64', 'rpm', `RedisME-${version}-1.x86_64.rpm`),
