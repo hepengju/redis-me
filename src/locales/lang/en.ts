@@ -1530,6 +1530,7 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
     keyMigrate: 'Transfer Keys',
     listView: 'List View',
     treeView: 'Tree View',
+    autoListView: '{count} keys loaded. Switched to list view; you can switch back to tree view.',
     showKeyMemory: 'Show Mem',
     hideKeyMemory: 'Hide Mem',
     showKeyTtl: 'Show TTL',

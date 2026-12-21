@@ -106,6 +106,7 @@ function initReset(): void {
   keyType.value = 'ALL'
   exact.value = false
   keyword.value = ''
+  resetLargeKeyShow()
   scanBuffer = []
   keyList.value = []
   cursor.value = null
@@ -410,6 +411,16 @@ let scanBuffer: RedisKey_Deserialize[] = []
 
 const keyList = shallowRef<RedisKey_Deserialize[]>([])
 
+// 已加载键达到该数量后，树形临时改为平铺，避免每批全量建树卡死界面
+const KEY_SHOW_LIST_THRESHOLD = 100_000
+// 超阈值后合并上屏，减少全量排序和列表重建次数
+const SCAN_UI_FLUSH_MS = 250
+// 仅作用于当前键列表，不写 settings.keyShow
+const forceListForLargeKeys = ref(false)
+// 超阈值后用户手动切回树形：本次结果集内不再自动改回平铺
+const keepTreeForLargeKeys = ref(false)
+let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
+
 // 同步左侧 SCAN + 收藏键供终端键名补全
 watch(
   [keyList, currentFavorites],
@@ -422,13 +433,58 @@ watch(
   { immediate: true },
 )
 onUnmounted(() => {
+  cancelScanUiFlush()
   setTerminalKeyHints([])
 })
 
-function flushScanToUi() {
+function cancelScanUiFlush(): void {
+  if (scanUiFlushTimer == null) return
+  clearTimeout(scanUiFlushTimer)
+  scanUiFlushTimer = null
+}
+
+function resetLargeKeyShow(): void {
+  cancelScanUiFlush()
+  forceListForLargeKeys.value = false
+  keepTreeForLargeKeys.value = false
+}
+
+// 按已加载数量同步临时平铺：未达阈值时回到设置里的展示偏好
+function syncLargeKeyShow(count: number): void {
+  if (count < KEY_SHOW_LIST_THRESHOLD) {
+    forceListForLargeKeys.value = false
+    keepTreeForLargeKeys.value = false
+    return
+  }
+  if (keepTreeForLargeKeys.value) return
+  if (meTauri.settings.keyShow !== 'tree') return
+  if (forceListForLargeKeys.value) return
+  forceListForLargeKeys.value = true
+  meOk(t('keyMain.autoListView', { count: KEY_SHOW_LIST_THRESHOLD }))
+}
+
+function commitScanUi(): void {
+  cancelScanUiFlush()
   scanBuffer = sortBy(scanBuffer, ['key'])
   // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
   keyList.value = scanBuffer.slice()
+  syncLargeKeyShow(scanBuffer.length)
+}
+
+function flushScanToUi(immediate = false): void {
+  // 缓冲一超阈值就切平铺，避免下一次上屏仍按树形重建
+  if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
+    syncLargeKeyShow(scanBuffer.length)
+  }
+  if (!immediate && scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
+    if (scanUiFlushTimer != null) return
+    scanUiFlushTimer = setTimeout(() => {
+      scanUiFlushTimer = null
+      commitScanUi()
+    }, SCAN_UI_FLUSH_MS)
+    return
+  }
+  commitScanUi()
 }
 
 const filterKeyList = computed(() => {
@@ -482,6 +538,8 @@ async function scanKey(
       addSearchHistory(keyword.value)
       cursor.value = null
       scanBatchCount.value = 0
+      cancelScanUiFlush()
+      keepTreeForLargeKeys.value = false
       scanBuffer = []
       // 整表重扫时丢掉内存和 TTL 缓存，可见行会按新列表再查
       clearKeyMemoryCacheForConn(share.conn.id)
@@ -502,6 +560,7 @@ async function scanKey(
       chooseKey(scanBuffer[0])
     }
   } finally {
+    flushScanToUi(true)
     loading.value = false
     if (cursor.value?.finished) scanPaused.value = false
   }
@@ -559,7 +618,7 @@ async function scanKeyAll(): Promise<void> {
 
 function deleteKey(redisKey: RedisKey_Deserialize): void {
   scanBuffer = scanBuffer.filter(rk => !sameRedisKey(rk, redisKey))
-  flushScanToUi()
+  flushScanToUi(true)
   share.redisKey = null
   favFolderPanelRef.value?.applyKeyDelete(redisKey)
   if (favoriteMode.value) {
@@ -579,7 +638,7 @@ function renameKey(payload: { oldKey: RedisKey_Deserialize; newKey: RedisKey_Des
       rk.bytes = newKey.bytes
     }
   }
-  flushScanToUi()
+  flushScanToUi(true)
 
   if (share.conn) {
     const { id, db } = share.conn
@@ -841,7 +900,7 @@ function scrollKeyToTrees(redisKey: RedisKey_Deserialize): void {
 
 function addKeyOk(redisKey: RedisKey_Deserialize): void {
   scanBuffer.push(redisKey)
-  flushScanToUi()
+  flushScanToUi(true)
   chooseKey(redisKey)
   nextTick(() => {
     scrollKeyToTrees(redisKey)
@@ -942,14 +1001,21 @@ function keyMemory(folder: string): void {
 }
 
 // 键显示类型: tree/list; 树形列表排序方式: 字母排序/数量排序
-const keyShowTree = computed({
-  get() {
-    return meTauri.settings.keyShow === 'tree'
-  },
-  set(newValue: boolean) {
-    meTauri.settings.keyShow = newValue ? 'tree' : 'list'
-  },
+// 主列表超阈值时临时平铺；收藏区键少，仍跟设置走
+const keyShowTree = computed(() => {
+  if (!favoriteMode.value && forceListForLargeKeys.value) return false
+  return meTauri.settings.keyShow === 'tree'
 })
+
+function toggleKeyShow(): void {
+  // 临时平铺下切回树形：只改本次浏览，不改设置
+  if (!favoriteMode.value && forceListForLargeKeys.value) {
+    forceListForLargeKeys.value = false
+    keepTreeForLargeKeys.value = true
+    return
+  }
+  meTauri.settings.keyShow = keyShowTree.value ? 'list' : 'tree'
+}
 
 const sortByCount = computed({
   get() {
@@ -980,7 +1046,7 @@ const showKeyTtl = computed({
 
 async function handleCommand(command: string): Promise<void> {
   if (command === 'toggleKeyShow') {
-    keyShowTree.value = !keyShowTree.value
+    toggleKeyShow()
   } else if (command === 'toggleKeyMemory') {
     showKeyMemory.value = !showKeyMemory.value
   } else if (command === 'toggleKeyTtl') {
@@ -1507,6 +1573,7 @@ async function refreshSearchList(): Promise<boolean> {
 function clearSearchHits(): void {
   searchTotal.value = 0
   searchOffset.value = 0
+  resetLargeKeyShow()
   scanBuffer = []
   keyList.value = []
 }
@@ -1530,6 +1597,7 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     ftQueryHistory.value = rememberFtQuery(ftQueryHistory.value, keyword.value)
     scanPaused.value = false
     scanBatchCount.value = 0
+    keepTreeForLargeKeys.value = false
     clearSearchHits()
     clearKeyMemoryCacheForConn(share.conn.id)
     clearKeyTtlCacheForConn(share.conn.id)
@@ -1538,6 +1606,7 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     if (loadAll) await searchKeysAll()
     else await searchKeysPage()
   } finally {
+    flushScanToUi(true)
     loading.value = false
     if (searchOffset.value >= searchTotal.value) scanPaused.value = false
   }
