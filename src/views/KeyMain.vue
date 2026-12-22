@@ -75,32 +75,57 @@ import KeyMemory from './key/KeyMemory.vue'
 import KeyTree from './key/KeyTree.vue'
 // #endregion
 
-interface ImportExportProgressPayload {
-  id: string
-  okCount: number
-  errCount: number
-  ignoreCount: number
-  totalCount: number
-  finished: boolean
-}
+/*
+ * 键列表页。三种浏览方式互斥：
+ * - SCAN：按关键字扫键名，可按类型过滤
+ * - 索引查询：keyType 为 Search，走 FT.SEARCH
+ * - 收藏：上下分区，上区是收藏目录，下区是收藏键
+ * 多选叠在当前浏览方式上。收藏里上下区勾选互斥。
+ */
 
 const { t } = useI18n()
 const share = inject(shareProvideKey)!
 const connUi = inject(connUiProvideKey)!
 const canEdit = computed(() => !share.readonly)
 
-async function refresh(): Promise<void> {
-  if (!share.conn) return
-  await syncDbToVisibleList()
-  // 必须先停旧扫描再 initReset：scanKey(restart) 会在等待期间仍写缓冲，不能先清空再 restart
-  await stopScanIfRunning()
-  initReset()
-  await scanKey()
-}
+// #region 页面入口
 onMounted(async () => {
   await refreshDbList()
   await refresh()
 })
+
+onMounted(() => {
+  bus.on(KEY_DELETE, deleteKey)
+  bus.on(KEY_RENAME, renameKey)
+  bus.on(CONN_REFRESH, refresh)
+  // 终端 SELECT 切库：刷新键列表（refresh 内部 initReset 会清掉选中键，回到干净态）
+  bus.on(DB_SWITCH, refresh)
+  window.addEventListener('keydown', onKeyListRefreshHotkey, true)
+  connUi.openKeyCopy = (redisKey: RedisKey_Deserialize) => {
+    keyCopyRef.value?.open({ redisKey })
+  }
+  connUi.scrollKeyToTree = (redisKey: RedisKey_Deserialize) => {
+    scrollKeyToTrees(redisKey)
+  }
+  connUi.browseSearchIndex = (name: string) => {
+    void browseSearchIndex(name)
+  }
+})
+onUnmounted(() => {
+  bus.off(KEY_DELETE, deleteKey)
+  bus.off(KEY_RENAME, renameKey)
+  bus.off(CONN_REFRESH, refresh)
+  bus.off(DB_SWITCH, refresh)
+  window.removeEventListener('keydown', onKeyListRefreshHotkey, true)
+})
+
+async function refresh(): Promise<void> {
+  if (!share.conn) return
+  await syncDbToVisibleList()
+  await stopScanIfRunning() // 必须先停旧扫描再 initReset：scanKey(restart) 会在等待期间仍写缓冲，不能先清空再 restart
+  initReset()
+  await scanKey()
+}
 
 function initReset(): void {
   keyType.value = 'ALL'
@@ -119,22 +144,65 @@ function initReset(): void {
   clearFavoriteChecked()
 }
 
+// F5 刷新键列表（连接内全局生效，需阻止浏览器默认刷新）
+function onKeyListRefreshHotkey(e: KeyboardEvent) {
+  if (e.key !== 'F5') return
+  e.preventDefault()
+  void onRefreshKey()
+}
+
+async function onRefreshKey() {
+  hideSearchHistory()
+  // 收藏模式 F5：重载已展开的收藏目录，不触发主列表 SCAN
+  if (favoriteMode.value) {
+    if (share.conn) {
+      clearKeyMemoryCacheForConn(share.conn.id)
+      clearKeyTtlCacheForConn(share.conn.id)
+    }
+    await favFolderPanelRef.value?.reloadExpanded()
+    return
+  }
+  if (await refreshSearchList()) return
+  await scanKey(false, false, true)
+}
+
+/** 回车、加载更多、加载全部、暂停后继续。索引模式走 FT.SEARCH，否则仍是 SCAN。 */
+function queryKeyList(append: boolean, loadAll = false, restart = false): void {
+  if (searchMode.value) void runSearchKeys(append, loadAll, restart)
+  else {
+    // 回车 / 点历史的精确搜索才打开；加载更多、暂停继续不打开
+    const openExact =
+      !append && !loadAll && exact.value && !favoriteMode.value && keyword.value.trim() !== ''
+    void scanKey(append, loadAll, restart, openExact)
+  }
+}
+
+function chooseKeyType(keyTypeSelected: string): void {
+  hideSearchHistory()
+  const leavingSearch = searchMode.value && keyTypeSelected !== SEARCH_TYPE
+  keyType.value = keyTypeSelected
+  keyword.value = ''
+  if (keyTypeSelected === SEARCH_TYPE) {
+    void enterSearchMode()
+    return
+  }
+  // 离开索引查询时先停掉进行中的 FT.SEARCH，再走原来的 SCAN
+  void scanKey(false, false, leavingSearch)
+}
+
+/** 右键刷新、导入结束。索引模式要停掉进行中的查询；SCAN 保持原来的不重启。 */
+function reloadKeyList(): void {
+  queryKeyList(false, false, searchMode.value)
+}
+// #endregion
+
+// #region 查询条件
 const keyType = ref('ALL')
 
-// #region 索引查询状态
-// 不是键类型，不进 KEY_TYPE_LIST。查询函数在文件末尾。
+// 不是键类型，不进 KEY_TYPE_LIST。
 const SEARCH_TYPE = 'Search'
 const searchMode = computed(() => keyType.value === SEARCH_TYPE)
 const searchSupported = computed(() => share.capabilities.redisSearchSupported)
-const searchIndexes = ref<string[]>([])
-const searchIndex = ref('')
-const searchTotal = ref(0)
-const searchOffset = ref(0)
-const loadingIndexes = ref(false)
-// loadSearchIndexes 会改选中项，避免选择框把这次赋值当成用户切换再查一遍
-let ignoreIndexChange = false
-// 按连接和库记住上次索引。FT._LIST 的顺序没有含义，不能每次都落在第一个。
-const lastSearchIndex = useStorage<Record<string, string>>('redis-me:last-search-index', {})
 
 const keyTypeTag = computed(() => {
   const v = keyType.value
@@ -142,32 +210,666 @@ const keyTypeTag = computed(() => {
   if (v === SEARCH_TYPE) return { value: SEARCH_TYPE, type: 'primary' as const }
   return KEY_TYPE_LIST.find(k => k.value === v) ?? { value: v, type: 'info' as const }
 })
-// #endregion
 
 const exact = ref(false)
 const keyword = ref('')
-const loading = ref(false)
 const loadFolder = ref(false)
-const scanCancelled = ref(false) // 扫描是否被取消
-const scanPaused = ref(false) // 用户主动暂停后可用继续扫描
-const scanLoadAll = ref(false) // 暂停前是「加载更多」还是「加载全部」
-const scanBatchCount = ref(0) // 本轮搜索已执行的 SCAN 次数（用于进度估算）
-// 前若干轮扫描通常很快完成，不必闪一下暂停/继续控件
+
+// 搜索模式：关闭完全匹配时 buildScanPattern 补 * 后 SCAN；开启时原样 EXISTS
+const keySep = computed(() => getConnKeySeparator(share.conn))
+const match = computed(() =>
+  buildScanPattern(keyword.value, exact.value, loadFolder.value, keySep.value),
+)
+
+// 本地过滤：精确转义字面，扫描用 match（切换勾选仅更新过滤，回车/查询才重新扫描）
+const filterPattern = computed(() =>
+  buildLocalFilterPattern(keyword.value, exact.value && !loadFolder.value, match.value),
+)
+const filterMatch = computed(() => compileRedisGlobFilter(filterPattern.value))
+
+const filterKeyList = computed(() => {
+  // 索引查询的关键字是 FT.SEARCH 语法，结果已在服务端筛过，不再按键名做本地匹配
+  if (searchMode.value) return keyList.value
+  let source: RedisKey_Deserialize[] = favoriteMode.value ? currentFavorites.value : keyList.value
+
+  // 收藏模式与上区一致：子串 includes，不受 exact / glob 影响
+  if (favoriteMode.value) {
+    const q = keyword.value.trim().toLowerCase()
+    if (!q) return source
+    return source.filter(k => k.key.toLowerCase().includes(q))
+  }
+
+  const matchFn = filterMatch.value
+  if (!matchFn) return source
+  return source.filter(k => matchFn(k.key))
+})
+// #endregion
+
+// #region 键扫描
+// loading / 进度 / 加载更多：扫描与索引查询共用。
+// scanPaused：用户暂停后可继续。scanLoadAll：暂停前是加载更多还是加载全部。
+// scanBatchCount：本轮 SCAN 次数，只用于进度估算。
+// 前若干轮通常很快结束，满 SCAN_CONTROL_MIN_BATCHES 才显示暂停/继续。
+const loading = ref(false)
+const scanCancelled = ref(false)
+const scanPaused = ref(false)
+const scanLoadAll = ref(false)
+const scanBatchCount = ref(0)
 const SCAN_CONTROL_MIN_BATCHES = 10
 const showScanControl = computed(
   () => scanPaused.value || (loading.value && scanBatchCount.value >= SCAN_CONTROL_MIN_BATCHES),
 )
-
 const scanToggleTip = computed(() =>
   loading.value ? t('keyMain.pauseScan') : t('keyMain.resumeScan'),
 )
 
-// 收藏相关
+// SCAN COUNT、自动续扫阈值、进度估算都取 settings.keyScanCount
+const SCAN_FETCH_COUNT = computed(() => meTauri.settings.keyScanCount as number)
+// 单机取 INFO dbN；集群按单 master 键数 × master 数估算
+const dbSize = computed(() => {
+  if (!share.conn) return 0
+  const perDb = Number(share.dbSizeMap['db' + share.conn.db] ?? 0)
+  if (!share.conn.cluster) return perDb
+  const masterCount = share.nodeList.filter(n => n.isMaster).length
+  return masterCount > 0 ? perDb * masterCount : perDb
+})
+// 索引查询按已取条数 / total；SCAN 按批次估算，与匹配到多少键无关
+const scanProgress = computed(() => {
+  if (!share.conn) return 0
+  if (searchMode.value) {
+    if (searchTotal.value <= 0) return loading.value ? 0 : 100
+    return Math.min(100, Math.round((searchOffset.value / searchTotal.value) * 100))
+  }
+  return computeScanProgress(
+    scanBatchCount.value,
+    SCAN_FETCH_COUNT.value,
+    dbSize.value,
+    Boolean(cursor.value?.finished),
+  )
+})
+
+const cursor = ref<ScanCursor | null>(null)
+const showLoadMoreButtons = computed(() => {
+  if (loading.value) return false
+  if (searchMode.value) return searchOffset.value < searchTotal.value
+  return cursor.value != null && !cursor.value.finished
+})
+
+// scanBuffer 边扫边攒；flush 后排序写入 keyList
+let scanBuffer: RedisKey_Deserialize[] = []
+const keyList = shallowRef<RedisKey_Deserialize[]>([])
+
+// 超阈值临时平铺：forceList 不写设置；keepTree 表示用户已手动切回树形
+const KEY_SHOW_LIST_THRESHOLD = 100_000
+const SCAN_UI_FLUSH_MS = 250
+const forceListForLargeKeys = ref(false)
+const keepTreeForLargeKeys = ref(false)
+let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
+
+function onScanAction() {
+  hideSearchHistory()
+  if (loading.value) pauseScan()
+  else if (scanPaused.value) {
+    scanPaused.value = false
+    queryKeyList(true, scanLoadAll.value)
+  }
+}
+
+function pauseScan() {
+  scanCancelled.value = true
+  scanPaused.value = true
+}
+
+function cancelScanUiFlush(): void {
+  if (scanUiFlushTimer == null) return
+  clearTimeout(scanUiFlushTimer)
+  scanUiFlushTimer = null
+}
+
+function resetLargeKeyShow(): void {
+  cancelScanUiFlush()
+  forceListForLargeKeys.value = false
+  keepTreeForLargeKeys.value = false
+}
+
+// 按已加载数量同步临时平铺：未达阈值时回到设置里的展示偏好
+function syncLargeKeyShow(count: number): void {
+  if (count < KEY_SHOW_LIST_THRESHOLD) {
+    forceListForLargeKeys.value = false
+    keepTreeForLargeKeys.value = false
+    return
+  }
+  if (keepTreeForLargeKeys.value) return
+  if (meTauri.settings.keyShow !== 'tree') return
+  if (forceListForLargeKeys.value) return
+  forceListForLargeKeys.value = true
+  meOk(t('keyMain.autoListView', { count: KEY_SHOW_LIST_THRESHOLD }))
+}
+
+function commitScanUi(): void {
+  cancelScanUiFlush()
+  scanBuffer = sortBy(scanBuffer, ['key'])
+  // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
+  keyList.value = scanBuffer.slice()
+  syncLargeKeyShow(scanBuffer.length)
+}
+
+function flushScanToUi(immediate = false): void {
+  // 缓冲一超阈值就切平铺，避免下一次上屏仍按树形重建
+  if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
+    syncLargeKeyShow(scanBuffer.length)
+  }
+  if (!immediate && scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
+    if (scanUiFlushTimer != null) return
+    scanUiFlushTimer = setTimeout(() => {
+      scanUiFlushTimer = null
+      commitScanUi()
+    }, SCAN_UI_FLUSH_MS)
+    return
+  }
+  commitScanUi()
+}
+
+// 扫描键；restart=true 时中断进行中的扫描并重新开始。
+// openExact：这次是精确新搜索。回来正好 1 条就直接打开。
+async function scanKey(
+  useCursor = false,
+  loadAll = false,
+  restart = false,
+  openExact = false,
+): Promise<void> {
+  if (!share.conn) return
+  if (loading.value) {
+    if (!restart) return
+    await stopScanIfRunning()
+  }
+
+  scanLoadAll.value = loadAll
+  loading.value = true
+  scanCancelled.value = false
+  if (!useCursor) scanPaused.value = false
+  try {
+    if (!useCursor) {
+      addSearchHistory(keyword.value)
+      cursor.value = null
+      scanBatchCount.value = 0
+      cancelScanUiFlush()
+      keepTreeForLargeKeys.value = false
+      scanBuffer = []
+      // 整表重扫时丢掉内存和 TTL 缓存，可见行会按新列表再查
+      clearKeyMemoryCacheForConn(share.conn.id)
+      clearKeyTtlCacheForConn(share.conn.id)
+    }
+
+    const firstScanKeys = await scanKeyCore()
+
+    if (!loadAll) {
+      await scanKeyAuto(firstScanKeys)
+    } else {
+      await scanKeyAll()
+    }
+
+    // 被中途停掉的扫描结果不打开
+    if (openExact && !scanCancelled.value && cursor.value?.finished && scanBuffer.length === 1) {
+      chooseKey(scanBuffer[0])
+    }
+  } finally {
+    flushScanToUi(true)
+    loading.value = false
+    if (cursor.value?.finished) scanPaused.value = false
+  }
+}
+
+// refresh / restart 前等到当前扫描真正停住
+async function stopScanIfRunning(): Promise<void> {
+  if (!loading.value) return
+  scanCancelled.value = true
+  scanPaused.value = false
+  while (loading.value) {
+    await sleep(20)
+  }
+}
+
+// 一次 SCAN：去重后写入缓冲，返回本轮扫到的条数
+async function scanKeyCore(): Promise<number> {
+  const params = {
+    match: match.value,
+    type: keyType.value === 'ALL' ? '' : toRedisTypeName(keyType.value),
+    cursor: cursor.value,
+    exact: exact.value && !loadFolder.value,
+    count: SCAN_FETCH_COUNT.value,
+  }
+
+  // 延迟一下，方便观察加载过程（不要删除，未来还是测试验证）
+  // await new Promise(r => setTimeout(r, 5000))
+
+  const data = await meCommands.scan(share.conn!.id, params)
+  cursor.value = data.cursor
+  scanBatchCount.value++
+
+  // Redis SCAN 保证「全程存在的键至少出现一次」，但不保证不重复（rehash 等场景会跨 cursor 重复）。
+  // 新搜索由 scanKey 已清空缓冲；续扫按 redisKeyId 去重后再排序上屏（与收藏目录 mergeScanKeys 一致）。
+  const seen = new Set(scanBuffer.map(redisKeyId))
+  for (const k of data.keyList) {
+    const id = redisKeyId(k)
+    if (seen.has(id)) continue
+    seen.add(id)
+    scanBuffer.push(k)
+  }
+  flushScanToUi()
+
+  return data.keyList.length
+}
+
+// 自动加载：递归执行直到满足停止条件（async/await 不会栈溢出）
+async function scanKeyAuto(fetchedCount: number = 0): Promise<void> {
+  if (!cursor.value || cursor.value.finished) return
+  if (scanCancelled.value) return
+  if (fetchedCount >= SCAN_FETCH_COUNT.value) return
+
+  const newKeys = await scanKeyCore()
+  await scanKeyAuto(fetchedCount + newKeys)
+}
+
+async function scanKeyAll(): Promise<void> {
+  if (!cursor.value || cursor.value.finished) return
+  if (scanCancelled.value) return
+
+  await scanKeyCore()
+  await scanKeyAll()
+}
+// #endregion
+
+// #region 索引查询
+// FT._LIST / FT.SEARCH。条数用键扫描设置，后端不封顶。
+// ignoreIndexChange：程序改选中项时挡住选择框的 change。
+// lastSearchIndex：按连接+库记住上次索引，FT._LIST 顺序没有含义。
+const searchIndexes = ref<string[]>([])
+const searchIndex = ref('')
+const searchTotal = ref(0)
+const searchOffset = ref(0)
+const loadingIndexes = ref(false)
+let ignoreIndexChange = false
+const lastSearchIndex = useStorage<Record<string, string>>('redis-me:last-search-index', {})
+
+/** 上次索引按「连接 + 库」记。索引跟着库走，换库不能沿用上一个库的名字。 */
+function searchMemoryKey(): string {
+  if (!share.conn) return ''
+  return `${share.conn.id}\0${share.conn.db}`
+}
+
+function resetSearchState(): void {
+  searchIndexes.value = []
+  searchIndex.value = ''
+  clearSearchHits()
+  loadingIndexes.value = false
+}
+
+function rememberSearchIndex(name: string): void {
+  const key = searchMemoryKey()
+  if (!key || !name) return
+  lastSearchIndex.value = { ...lastSearchIndex.value, [key]: name }
+}
+
+/** 只拉索引名。赋值时忽略选择框的 change，避免和紧接着的查询打两次。传入 prefer 时只选这个索引，没有就留空。 */
+async function loadSearchIndexes(prefer?: string): Promise<void> {
+  if (!share.conn) return
+  loadingIndexes.value = true
+  ignoreIndexChange = true
+  try {
+    searchIndexes.value = await meCommands.searchIndexNames(share.conn.id)
+    const remembered = lastSearchIndex.value[searchMemoryKey()]
+    // 指定了索引却不在列表里时留空，避免浏览数据落到别的索引上
+    if (prefer) {
+      searchIndex.value = searchIndexes.value.includes(prefer) ? prefer : ''
+    } else {
+      searchIndex.value =
+        searchIndexes.value.find(name => name === searchIndex.value) ??
+        searchIndexes.value.find(name => name === remembered) ??
+        searchIndexes.value[0] ??
+        ''
+    }
+    if (searchIndex.value) rememberSearchIndex(searchIndex.value)
+  } finally {
+    loadingIndexes.value = false
+    await nextTick()
+    ignoreIndexChange = false
+  }
+}
+
+/** 换索引时丢掉上一条查询，按空条件重查。程序赋值选中项会进来，用 ignoreIndexChange 挡掉。 */
+async function onSearchIndexChange(name: string): Promise<void> {
+  if (ignoreIndexChange) return
+  rememberSearchIndex(name)
+  keyword.value = ''
+  await runSearchKeys(false, false, true)
+}
+
+/** 只刷新索引名。选中的名字变了才清空并重查，没变就留着当前键列表。 */
+async function onRefreshSearchIndexes(): Promise<void> {
+  if (loadingIndexes.value || loading.value) return
+  const prev = searchIndex.value
+  await loadSearchIndexes()
+  if (searchIndex.value !== prev) {
+    keyword.value = ''
+    await runSearchKeys(false, false)
+  }
+}
+
+/** 搜索页「浏览数据」：键区切到索引查询，选中该索引，按空条件查出键。 */
+async function browseSearchIndex(name: string): Promise<void> {
+  if (!share.conn || !name || !searchSupported.value) return
+  leaveFavoriteMode()
+  keyword.value = ''
+  const already = searchMode.value
+  if (!already) keyType.value = SEARCH_TYPE
+  await stopScanIfRunning()
+  exact.value = false
+  cursor.value = null
+  scanPaused.value = false
+  if (!already) clearSearchHits()
+  await loadSearchIndexes(name)
+  if (searchIndex.value !== name) {
+    clearSearchHits()
+    return
+  }
+  await runSearchKeys(false, false)
+}
+
+/** 停掉 SCAN，先清空键列表再拉索引。拉索引期间不要留着上一轮扫描结果。 */
+async function enterSearchMode(): Promise<void> {
+  await stopScanIfRunning()
+  exact.value = false
+  cursor.value = null
+  scanPaused.value = false
+  clearSearchHits()
+  await loadSearchIndexes()
+  await runSearchKeys(false, false)
+}
+
+/** F5：索引模式重查并返回 true，调用方就不再 SCAN。 */
+async function refreshSearchList(): Promise<boolean> {
+  if (!searchMode.value) return false
+  await runSearchKeys(false, false, true)
+  return true
+}
+
+/** 清空本次命中。索引列表和上次选中的名字留着。 */
+function clearSearchHits(): void {
+  searchTotal.value = 0
+  searchOffset.value = 0
+  resetLargeKeyShow()
+  scanBuffer = []
+  keyList.value = []
+}
+
+/** append 续页，loadAll 一直翻到 total，restart 先停掉进行中的查询。空查询由后端按 *。 */
+async function runSearchKeys(append = false, loadAll = false, restart = false): Promise<void> {
+  if (!share.conn || !searchMode.value) return
+  if (loading.value) {
+    if (!restart) return
+    await stopScanIfRunning()
+  }
+  if (!searchIndex.value) {
+    clearSearchHits()
+    return
+  }
+
+  scanLoadAll.value = loadAll
+  loading.value = true
+  scanCancelled.value = false
+  if (!append) {
+    ftQueryHistory.value = rememberFtQuery(ftQueryHistory.value, keyword.value)
+    scanPaused.value = false
+    scanBatchCount.value = 0
+    keepTreeForLargeKeys.value = false
+    clearSearchHits()
+    clearKeyMemoryCacheForConn(share.conn.id)
+    clearKeyTtlCacheForConn(share.conn.id)
+  }
+  try {
+    if (loadAll) await searchKeysAll()
+    else await searchKeysPage()
+  } finally {
+    flushScanToUi(true)
+    loading.value = false
+    if (searchOffset.value >= searchTotal.value) scanPaused.value = false
+  }
+}
+
+/** 一页 FT.SEARCH。条数用键扫描设置，命中只取键名填进现有列表。 */
+async function searchKeysPage(): Promise<void> {
+  const res = await meCommands.searchQuery(share.conn!.id, {
+    index: searchIndex.value,
+    query: keyword.value.trim(),
+    offset: searchOffset.value,
+    count: SCAN_FETCH_COUNT.value,
+    withScores: false,
+    noContent: true,
+    vectorFields: [],
+  })
+  searchTotal.value = res.total
+  const seen = new Set(scanBuffer.map(redisKeyId))
+  for (const hit of res.hits) {
+    const redisKey = { key: hit.key, bytes: '' }
+    const id = redisKeyId(redisKey)
+    if (seen.has(id)) continue
+    seen.add(id)
+    scanBuffer.push(redisKey)
+  }
+  // 空页说明没有更多，把 offset 推到 total，避免加载全部时空转
+  searchOffset.value = res.hits.length === 0 ? res.total : searchOffset.value + res.hits.length
+  scanBatchCount.value++
+  flushScanToUi()
+}
+
+/** 按页往后翻，直到拿满 total 或用户暂停。空页会把偏移推到 total，避免空转。 */
+async function searchKeysAll(): Promise<void> {
+  if (searchTotal.value > 0 && searchOffset.value >= searchTotal.value) return
+  do {
+    if (scanCancelled.value) return
+    const before = searchOffset.value
+    await searchKeysPage()
+    if (searchOffset.value === before) return
+  } while (!scanCancelled.value && searchOffset.value < searchTotal.value)
+}
+// #endregion
+
+// #region 搜索历史
+// 键名扫描历史。全文检索另记一份，和搜索页共用。
+const SEARCH_HISTORY_KEY = 'redis-me:search-history'
+const searchHistory = useStorage<string[]>(SEARCH_HISTORY_KEY, [])
+const ftQueryHistory = useStorage<string[]>(FT_QUERY_HISTORY_KEY, [])
+const showHistory = ref(false)
+let historyHideTimer: ReturnType<typeof setTimeout> | null = null
+
+const filteredSearchHistory = computed(() => {
+  const source = searchMode.value ? ftQueryHistory.value : searchHistory.value
+  const k = keyword.value.toLowerCase().trim()
+  if (!k) return source
+  return source.filter(h => h.toLowerCase().includes(k))
+})
+
+// 仅点击输入框本体时展开历史；suffix 内控件（含复选框）不触发。Search 模式展开全文检索历史。
+function handleKeywordClick(e: MouseEvent) {
+  if ((e.target as HTMLElement).classList.contains('el-input__inner')) {
+    showHistory.value = true
+  }
+}
+
+function handleInputBlur() {
+  historyHideTimer = setTimeout(() => {
+    showHistory.value = false
+  }, 150)
+}
+
+function handleHistoryMouseDown() {
+  if (historyHideTimer) {
+    clearTimeout(historyHideTimer)
+    historyHideTimer = null
+  }
+}
+
+function selectHistory(item: string) {
+  keyword.value = item
+  showHistory.value = false
+  queryKeyList(false, false)
+}
+
+function removeSearchHistory(item: string) {
+  if (searchMode.value) {
+    ftQueryHistory.value = ftQueryHistory.value.filter(h => h !== item)
+    return
+  }
+  searchHistory.value = searchHistory.value.filter(h => h !== item)
+}
+
+function clearSearchHistory() {
+  if (searchMode.value) {
+    ftQueryHistory.value = []
+    return
+  }
+  searchHistory.value = []
+}
+
+function hideSearchHistory() {
+  showHistory.value = false
+  if (historyHideTimer) {
+    clearTimeout(historyHideTimer)
+    historyHideTimer = null
+  }
+}
+
+function addSearchHistory(query: string) {
+  if (!query || query === '*' || loadFolder.value) return
+  const trimmed = query.trim()
+  if (!trimmed) return
+  searchHistory.value = [trimmed, ...searchHistory.value.filter(h => h !== trimmed)].slice(0, 10)
+}
+// #endregion
+
+// #region 库选择
+const dbList = ref<RedisDB[]>([])
+/** 集群 Valkey 9+ 多库：el-select 位置仅展示当前 db，不支持切换 */
+const showClusterDbLabel = computed(() =>
+  Boolean(share.conn?.cluster && share.capabilities.clusterDbSupported),
+)
+
+async function refreshDbList(): Promise<boolean> {
+  if (!share.conn) return false
+  let list = await meCommands.dbList(share.conn!.id)
+  // meta.dbShowLimit：下拉只显示 db0 .. db(N-1)，未设则不限制
+  const limit = share.conn.meta?.dbShowLimit
+  if (typeof limit === 'number' && limit > 0) {
+    list = list.filter(d => d.db < limit)
+  }
+  dbList.value = list
+  return syncDbToVisibleList()
+}
+
+async function selectDB(): Promise<void> {
+  if (!share.conn) return
+  await meCommands.selectDb(share.conn!.id, share.conn.db)
+  await refresh()
+}
+
+async function onDbShowLimitChange(val: number | undefined | null): Promise<void> {
+  if (!share.conn) return
+  share.conn.meta ??= {}
+  if (typeof val === 'number' && val > 0) {
+    share.conn.meta.dbShowLimit = val
+  } else {
+    delete share.conn.meta.dbShowLimit
+  }
+  const dbChanged = await refreshDbList()
+  if (dbChanged) await refresh()
+}
+
+/** 当前 db 不在可见列表时切到第一项，并同步 Redis SELECT */
+async function syncDbToVisibleList(): Promise<boolean> {
+  if (!share.conn || dbList.value.length === 0) return false
+  const prevDb = share.conn.db
+  if (dbList.value.some(d => d.db === prevDb)) return false
+  share.conn.db = dbList.value[0].db
+  await meCommands.selectDb(share.conn.id, share.conn.db)
+  return true
+}
+
+function formatDbLabel(db: number): string {
+  return `db${db} (${share.dbSizeMap['db' + db] ?? 0})`
+}
+
+/** el-option :label，含自定义库名，供 filterable 搜索 */
+function formatDbOptionLabel(db: number): string {
+  return formatDbLabel(db) + (share.conn?.meta?.['db' + db] || '')
+}
+
+function editDbName(db: number): void {
+  if (!share.conn) return
+  mePrompt(
+    t('keyMain.editDbName', { index: db }),
+    {
+      inputValue: String(share.conn.meta?.['db' + db] ?? ''),
+      inputPlaceholder: t('keyMain.editDbNamePlaceholder'),
+    },
+    ({ value }) => {
+      share.conn!.meta ??= {}
+      share.conn!.meta['db' + db] = value
+    },
+  )
+}
+// #endregion
+
+// #region 键展示
+// 主列表超阈值时临时平铺；收藏区键少，仍跟设置走
+const keyShowTree = computed(() => {
+  if (!favoriteMode.value && forceListForLargeKeys.value) return false
+  return meTauri.settings.keyShow === 'tree'
+})
+
+const sortByCount = computed({
+  get() {
+    return meTauri.settings.keySort === 'count'
+  },
+  set(newValue: boolean) {
+    meTauri.settings.keySort = newValue ? 'count' : 'alphabet'
+  },
+})
+
+const showKeyMemory = computed({
+  get() {
+    return !!meTauri.settings.keyShowMemory
+  },
+  set(newValue: boolean) {
+    meTauri.settings.keyShowMemory = newValue
+  },
+})
+
+const showKeyTtl = computed({
+  get() {
+    return !!meTauri.settings.keyShowTtl
+  },
+  set(newValue: boolean) {
+    meTauri.settings.keyShowTtl = newValue
+  },
+})
+
+function toggleKeyShow(): void {
+  // 临时平铺下切回树形：只改本次浏览，不改设置
+  if (!favoriteMode.value && forceListForLargeKeys.value) {
+    forceListForLargeKeys.value = false
+    keepTreeForLargeKeys.value = true
+    return
+  }
+  meTauri.settings.keyShow = keyShowTree.value ? 'list' : 'tree'
+}
+// #endregion
+
+// #region 收藏模式
 const favoriteMode = ref(false)
 const favorites = useFavorites()
 const favoriteFolders = useFavoriteFolders()
 const favSplit = useFavoriteSplitLayout()
-// 纠正损坏的比例字符串
 if (typeof favSplit.value.folderSize !== 'string' || !/^\d+%$/.test(favSplit.value.folderSize)) {
   favSplit.value = { ...favSplit.value, folderSize: '40%' }
 }
@@ -175,10 +877,9 @@ const favFolderPanelRef =
   useTemplateRef<InstanceType<typeof KeyFavoriteFolder>>('favFolderPanelRef')
 const favFlexRef = useTemplateRef<HTMLElement>('favFlexRef')
 
-// 收藏模式跨区多选暂存（声明靠前供 initReset 使用）
+// 跨区多选暂存；favFolderPathsChecked 是上区勾选的收藏目录根
 const favFolderChecked = ref<RedisKey_Deserialize[]>([])
 const favKeysChecked = ref<RedisKey_Deserialize[]>([])
-// 上区勾选的收藏目录根 path（批量取消收藏目录）
 const favFolderPathsChecked = ref<string[]>([])
 
 const currentFavorites = computed(() => {
@@ -188,7 +889,6 @@ const currentFavorites = computed(() => {
     .map(f => f.redisKey)
 })
 
-// 当前库收藏目录 path（字典序）
 const currentFavoriteFolderPaths = computed(() => {
   if (!share.conn) return []
   return favoriteFolders.value
@@ -250,176 +950,105 @@ function onFavResizeStart(e: MouseEvent): void {
   window.addEventListener('mouseup', onUp)
 }
 
-function pauseScan() {
-  scanCancelled.value = true
-  scanPaused.value = true
-}
-
-function onScanAction() {
-  hideSearchHistory()
-  if (loading.value) pauseScan()
-  else if (scanPaused.value) {
-    scanPaused.value = false
-    queryKeyList(true, scanLoadAll.value)
-  }
-}
-
-// 键名扫描历史。全文检索另记一份，和搜索页共用。
-const SEARCH_HISTORY_KEY = 'redis-me:search-history'
-const searchHistory = useStorage<string[]>(SEARCH_HISTORY_KEY, [])
-const ftQueryHistory = useStorage<string[]>(FT_QUERY_HISTORY_KEY, [])
-const showHistory = ref(false)
-let historyHideTimer: ReturnType<typeof setTimeout> | null = null
-
-// 过滤后的搜索历史（输入时实时过滤）
-const filteredSearchHistory = computed(() => {
-  const source = searchMode.value ? ftQueryHistory.value : searchHistory.value
-  const k = keyword.value.toLowerCase().trim()
-  if (!k) return source
-  return source.filter(h => h.toLowerCase().includes(k))
-})
-
-function addSearchHistory(query: string) {
-  if (!query || query === '*' || loadFolder.value) return
-  const trimmed = query.trim()
-  if (!trimmed) return
-  searchHistory.value = [trimmed, ...searchHistory.value.filter(h => h !== trimmed)].slice(0, 10)
-}
-
-function removeSearchHistory(item: string) {
-  if (searchMode.value) {
-    ftQueryHistory.value = ftQueryHistory.value.filter(h => h !== item)
-    return
-  }
-  searchHistory.value = searchHistory.value.filter(h => h !== item)
-}
-
-function clearSearchHistory() {
-  if (searchMode.value) {
-    ftQueryHistory.value = []
-    return
-  }
-  searchHistory.value = []
-}
-
-function selectHistory(item: string) {
-  keyword.value = item
-  showHistory.value = false
-  queryKeyList(false, false)
-}
-
-// 仅点击输入框本体时展开历史；suffix 内控件（含复选框）不触发。Search 模式展开全文检索历史。
-function handleKeywordClick(e: MouseEvent) {
-  if ((e.target as HTMLElement).classList.contains('el-input__inner')) {
-    showHistory.value = true
-  }
-}
-
-function handleInputBlur() {
-  historyHideTimer = setTimeout(() => {
-    showHistory.value = false
-  }, 150)
-}
-
-function handleHistoryMouseDown() {
-  if (historyHideTimer) {
-    clearTimeout(historyHideTimer)
-    historyHideTimer = null
-  }
-}
-
-function hideSearchHistory() {
-  showHistory.value = false
-  if (historyHideTimer) {
-    clearTimeout(historyHideTimer)
-    historyHideTimer = null
-  }
-}
-
-async function onRefreshKey() {
-  hideSearchHistory()
-  // 收藏模式 F5：重载已展开的收藏目录，不触发主列表 SCAN
+async function toggleFavoriteMode(): Promise<void> {
   if (favoriteMode.value) {
-    if (share.conn) {
-      clearKeyMemoryCacheForConn(share.conn.id)
-      clearKeyTtlCacheForConn(share.conn.id)
-    }
-    await favFolderPanelRef.value?.reloadExpanded()
+    leaveFavoriteMode()
+    // 进入收藏时关键字被清空，退出后按空查询重新拉一页，避免列表还是上一次的值查询
+    if (searchMode.value) void runSearchKeys(false, false)
+  } else {
+    // 进入收藏前停掉主列表 SCAN，避免与目录 SCAN 抢连接锁
+    await stopScanIfRunning()
+    keyword.value = ''
+    exact.value = false
+    showCheckbox.value = false
+    favoriteCheckedZone.value = 'none'
+    clearFavoriteChecked()
+    favoriteMode.value = true
+  }
+}
+
+/** 退出收藏，不在这里重查。浏览数据会自己切到索引查询。 */
+function leaveFavoriteMode(): void {
+  if (!favoriteMode.value) return
+  favFolderPanelRef.value?.resetScans()
+  favoriteMode.value = false
+  showCheckbox.value = false
+  favoriteCheckedZone.value = 'none'
+  clearFavoriteChecked()
+}
+
+function clearFavorites(): void {
+  if (!share.conn || !hasAnyFavorite.value) return
+  meConfirm(t('keyMain.clearFavoritesConfirm'), () => {
+    const id = share.conn!.id
+    const db = share.conn!.db
+    favorites.value = clearFavoritesForDb(favorites.value, id, db)
+    favoriteFolders.value = clearFavoriteFoldersForDb(favoriteFolders.value, id, db)
+    favFolderPanelRef.value?.resetScans()
+    meOk(t('keyMain.clearFavoritesOk'))
+  })
+}
+
+function onUnfavoriteFolder(path: string): void {
+  if (!share.conn) return
+  favoriteFolders.value = removeFavoriteFolder(
+    favoriteFolders.value,
+    share.conn.id,
+    share.conn.db,
+    path,
+  )
+  meOk(t('keyTree.unfavoriteOk'))
+}
+
+/** 上区右键：多选只进目录区 */
+function onFolderPanelContextKey(command: string, redisKey: RedisKey_Deserialize): void {
+  if (command === 'checkedMode') {
+    enterCheckedMode('folders')
     return
   }
-  if (await refreshSearchList()) return
-  await scanKey(false, false, true)
-}
-
-// F5 刷新键列表（连接内全局生效，需阻止浏览器默认刷新）
-function onKeyListRefreshHotkey(e: KeyboardEvent) {
-  if (e.key !== 'F5') return
-  e.preventDefault()
-  void onRefreshKey()
-}
-
-// 搜索模式：关闭完全匹配时 buildScanPattern 补 * 后 SCAN；开启时原样 EXISTS
-const keySep = computed(() => getConnKeySeparator(share.conn))
-const match = computed(() =>
-  buildScanPattern(keyword.value, exact.value, loadFolder.value, keySep.value),
-)
-
-// Redis SCAN COUNT / 自动续扫阈值 / 进度估算：均取 settings.keyScanCount
-const SCAN_FETCH_COUNT = computed(() => meTauri.settings.keyScanCount as number)
-const scanBatchSize = SCAN_FETCH_COUNT
-
-// 当前库键总量：单机取 INFO dbN；集群为单 master 键数 × master 节点数
-const dbSize = computed(() => {
-  if (!share.conn) return 0
-  const perDb = Number(share.dbSizeMap['db' + share.conn.db] ?? 0)
-  if (!share.conn.cluster) return perDb
-  const masterCount = share.nodeList.filter(n => n.isMaster).length
-  return masterCount > 0 ? perDb * masterCount : perDb
-})
-
-// 进度：索引查询按已取条数 / total；SCAN 按批次估算（与匹配结果数量无关）
-const scanProgress = computed(() => {
-  if (!share.conn) return 0
-  if (searchMode.value) {
-    if (searchTotal.value <= 0) return loading.value ? 0 : 100
-    return Math.min(100, Math.round((searchOffset.value / searchTotal.value) * 100))
+  if (command === 'exitCheckedMode') {
+    exitCheckedMode()
+    return
   }
-  return computeScanProgress(
-    scanBatchCount.value,
-    scanBatchSize.value,
-    dbSize.value,
-    Boolean(cursor.value?.finished),
-  )
-})
+  contextKey(command, redisKey)
+}
 
-const cursor = ref<ScanCursor | null>(null)
-// 仅在一次扫描结束且仍有未加载 key 时显示「加载更多」
-const showLoadMoreButtons = computed(() => {
-  if (loading.value) return false
-  if (searchMode.value) return searchOffset.value < searchTotal.value
-  return cursor.value != null && !cursor.value.finished
-})
+function onFolderPanelContextFolder(command: string, folder: string): void {
+  if (command === 'checkedMode') {
+    enterCheckedMode('folders')
+    return
+  }
+  if (command === 'exitCheckedMode') {
+    exitCheckedMode()
+    return
+  }
+  contextFolder(command, folder)
+}
 
-// 本地过滤：精确转义字面，扫描用 match（切换勾选仅更新过滤，回车/查询才重新扫描）
-const filterPattern = computed(() =>
-  buildLocalFilterPattern(keyword.value, exact.value && !loadFolder.value, match.value),
-)
-const filterMatch = computed(() => compileRedisGlobFilter(filterPattern.value))
+// 下区右键：多选只进键区
+function onKeysPanelContextKey(command: string, redisKey: RedisKey_Deserialize): void {
+  if (command === 'checkedMode') {
+    enterCheckedMode('keys')
+    return
+  }
+  if (command === 'exitCheckedMode') {
+    exitCheckedMode()
+    return
+  }
+  contextKey(command, redisKey)
+}
 
-// 扫描工作缓冲：每轮 SCAN 结束后 push → 排序 → flush 到 keyList（边扫边看）。
-let scanBuffer: RedisKey_Deserialize[] = []
-
-const keyList = shallowRef<RedisKey_Deserialize[]>([])
-
-// 已加载键达到该数量后，树形临时改为平铺，避免每批全量建树卡死界面
-const KEY_SHOW_LIST_THRESHOLD = 100_000
-// 超阈值后合并上屏，减少全量排序和列表重建次数
-const SCAN_UI_FLUSH_MS = 250
-// 仅作用于当前键列表，不写 settings.keyShow
-const forceListForLargeKeys = ref(false)
-// 超阈值后用户手动切回树形：本次结果集内不再自动改回平铺
-const keepTreeForLargeKeys = ref(false)
-let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
+function onKeysPanelContextFolder(command: string, folder: string): void {
+  if (command === 'checkedMode') {
+    enterCheckedMode('keys')
+    return
+  }
+  if (command === 'exitCheckedMode') {
+    exitCheckedMode()
+    return
+  }
+  contextFolder(command, folder)
+}
 
 // 同步左侧 SCAN + 收藏键供终端键名补全
 watch(
@@ -436,298 +1065,216 @@ onUnmounted(() => {
   cancelScanUiFlush()
   setTerminalKeyHints([])
 })
+// #endregion
 
-function cancelScanUiFlush(): void {
-  if (scanUiFlushTimer == null) return
-  clearTimeout(scanUiFlushTimer)
-  scanUiFlushTimer = null
-}
+// #region 多选
+// 正常模式用 showCheckbox；收藏模式用 favoriteCheckedZone，上下区互斥勾选
+const showCheckbox = ref(false)
+const favoriteCheckedZone = ref<'none' | 'folders' | 'keys'>('none')
+const checkedKeyList = ref<RedisKey_Deserialize[]>([])
 
-function resetLargeKeyShow(): void {
-  cancelScanUiFlush()
-  forceListForLargeKeys.value = false
-  keepTreeForLargeKeys.value = false
-}
+const inCheckedMode = computed(() =>
+  favoriteMode.value ? favoriteCheckedZone.value !== 'none' : showCheckbox.value,
+)
+const folderPaneCheckbox = computed(
+  () => favoriteMode.value && favoriteCheckedZone.value === 'folders',
+)
+const keysPaneCheckbox = computed(() => favoriteMode.value && favoriteCheckedZone.value === 'keys')
 
-// 按已加载数量同步临时平铺：未达阈值时回到设置里的展示偏好
-function syncLargeKeyShow(count: number): void {
-  if (count < KEY_SHOW_LIST_THRESHOLD) {
-    forceListForLargeKeys.value = false
-    keepTreeForLargeKeys.value = false
-    return
+/** 收藏多选计数：目录区含键+目录根；键区仅键 */
+const favoriteCheckedCount = computed(() => {
+  if (favoriteCheckedZone.value === 'folders') {
+    return checkedKeyList.value.length + favFolderPathsChecked.value.length
   }
-  if (keepTreeForLargeKeys.value) return
-  if (meTauri.settings.keyShow !== 'tree') return
-  if (forceListForLargeKeys.value) return
-  forceListForLargeKeys.value = true
-  meOk(t('keyMain.autoListView', { count: KEY_SHOW_LIST_THRESHOLD }))
-}
-
-function commitScanUi(): void {
-  cancelScanUiFlush()
-  scanBuffer = sortBy(scanBuffer, ['key'])
-  // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
-  keyList.value = scanBuffer.slice()
-  syncLargeKeyShow(scanBuffer.length)
-}
-
-function flushScanToUi(immediate = false): void {
-  // 缓冲一超阈值就切平铺，避免下一次上屏仍按树形重建
-  if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
-    syncLargeKeyShow(scanBuffer.length)
-  }
-  if (!immediate && scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
-    if (scanUiFlushTimer != null) return
-    scanUiFlushTimer = setTimeout(() => {
-      scanUiFlushTimer = null
-      commitScanUi()
-    }, SCAN_UI_FLUSH_MS)
-    return
-  }
-  commitScanUi()
-}
-
-const filterKeyList = computed(() => {
-  // 索引查询的关键字是 FT.SEARCH 语法，结果已在服务端筛过，不再按键名做本地匹配
-  if (searchMode.value) return keyList.value
-  // 收藏模式下，只显示当前连接的收藏键
-  let source: RedisKey_Deserialize[] = favoriteMode.value ? currentFavorites.value : keyList.value
-
-  // 收藏模式与上区一致：子串 includes，不受 exact / glob 影响
-  if (favoriteMode.value) {
-    const q = keyword.value.trim().toLowerCase()
-    if (!q) return source
-    return source.filter(k => k.key.toLowerCase().includes(q))
-  }
-
-  const matchFn = filterMatch.value
-  if (!matchFn) return source
-  return source.filter(k => matchFn(k.key))
+  if (favoriteCheckedZone.value === 'keys') return checkedKeyList.value.length
+  return 0
 })
 
-// 若正在扫描则取消并等到 loading 结束（refresh / scanKey restart 共用）
-async function stopScanIfRunning(): Promise<void> {
-  if (!loading.value) return
-  scanCancelled.value = true
-  scanPaused.value = false
-  while (loading.value) {
-    await sleep(20)
-  }
-}
-
-// 扫描键；restart=true 时中断进行中的扫描并重新开始。
-// openExact：这次是精确新搜索。回来正好 1 条就直接打开。
-async function scanKey(
-  useCursor = false,
-  loadAll = false,
-  restart = false,
-  openExact = false,
-): Promise<void> {
-  if (!share.conn) return
-  if (loading.value) {
-    if (!restart) return
-    await stopScanIfRunning()
-  }
-
-  scanLoadAll.value = loadAll
-  loading.value = true
-  scanCancelled.value = false // 每次扫描都重置取消标志
-  if (!useCursor) scanPaused.value = false
-  try {
-    if (!useCursor) {
-      addSearchHistory(keyword.value)
-      cursor.value = null
-      scanBatchCount.value = 0
-      cancelScanUiFlush()
-      keepTreeForLargeKeys.value = false
-      scanBuffer = []
-      // 整表重扫时丢掉内存和 TTL 缓存，可见行会按新列表再查
-      clearKeyMemoryCacheForConn(share.conn.id)
-      clearKeyTtlCacheForConn(share.conn.id)
-    }
-
-    const firstScanKeys = await scanKeyCore()
-
-    // loadAll=false 时自动继续加载（达到阈值停止）
-    if (!loadAll) {
-      await scanKeyAuto(firstScanKeys)
-    } else {
-      await scanKeyAll()
-    }
-
-    // 被中途停掉的扫描结果不打开
-    if (openExact && !scanCancelled.value && cursor.value?.finished && scanBuffer.length === 1) {
-      chooseKey(scanBuffer[0])
-    }
-  } finally {
-    flushScanToUi(true)
-    loading.value = false
-    if (cursor.value?.finished) scanPaused.value = false
-  }
-}
-
-// 核心：执行一次 SCAN 请求，返回新扫描的 key 数量
-async function scanKeyCore(): Promise<number> {
-  const params = {
-    match: match.value,
-    type: keyType.value === 'ALL' ? '' : toRedisTypeName(keyType.value),
-    cursor: cursor.value,
-    exact: exact.value && !loadFolder.value,
-    count: SCAN_FETCH_COUNT.value,
-  }
-
-  // 延迟一下，方便观察加载过程（不要删除，未来还是测试验证）
-  // await new Promise(r => setTimeout(r, 5000))
-
-  const data = await meCommands.scan(share.conn!.id, params)
-  cursor.value = data.cursor
-  scanBatchCount.value++
-
-  // Redis SCAN 保证「全程存在的键至少出现一次」，但不保证不重复（rehash 等场景会跨 cursor 重复）。
-  // 新搜索由 scanKey 已清空缓冲；续扫按 redisKeyId 去重后再排序上屏（与收藏目录 mergeScanKeys 一致）。
-  const seen = new Set(scanBuffer.map(redisKeyId))
-  for (const k of data.keyList) {
-    const id = redisKeyId(k)
-    if (seen.has(id)) continue
-    seen.add(id)
-    scanBuffer.push(k)
-  }
-  flushScanToUi()
-
-  return data.keyList.length
-}
-
-// 自动加载：递归执行直到满足停止条件（async/await 不会栈溢出）
-async function scanKeyAuto(fetchedCount: number = 0): Promise<void> {
-  if (!cursor.value || cursor.value.finished) return
-  if (scanCancelled.value) return
-  if (fetchedCount >= SCAN_FETCH_COUNT.value) return
-
-  const newKeys = await scanKeyCore()
-  await scanKeyAuto(fetchedCount + newKeys)
-}
-
-// 加载全部：递归执行直到扫描完成（async/await 不会栈溢出）
-async function scanKeyAll(): Promise<void> {
-  if (!cursor.value || cursor.value.finished) return
-  if (scanCancelled.value) return
-
-  await scanKeyCore()
-  await scanKeyAll() // 继续递归
-}
-
-function deleteKey(redisKey: RedisKey_Deserialize): void {
-  scanBuffer = scanBuffer.filter(rk => !sameRedisKey(rk, redisKey))
-  flushScanToUi(true)
-  share.redisKey = null
-  favFolderPanelRef.value?.applyKeyDelete(redisKey)
-  if (favoriteMode.value) {
-    favFolderChecked.value = favFolderChecked.value.filter(k => !sameRedisKey(k, redisKey))
-    favKeysChecked.value = favKeysChecked.value.filter(k => !sameRedisKey(k, redisKey))
-    syncFavoriteChecked()
-  }
-}
-
-// 重命名后：flush 键树（label/id 按新 key 重建），并同步收藏里的键身份
-function renameKey(payload: { oldKey: RedisKey_Deserialize; newKey: RedisKey_Deserialize }): void {
-  const { oldKey, newKey } = payload
-  // KeyRename 已原地改过列表里的对象；再写一遍以兼容非同一引用
-  for (const rk of scanBuffer) {
-    if (sameRedisKey(rk, oldKey) || sameRedisKey(rk, newKey)) {
-      rk.key = newKey.key
-      rk.bytes = newKey.bytes
-    }
-  }
-  flushScanToUi(true)
-
-  if (share.conn) {
-    const { id, db } = share.conn
-    favorites.value = favorites.value.map(f => {
-      if (f.connId !== id || f.db !== db) return f
-      if (!sameRedisKey(f.redisKey, oldKey) && !sameRedisKey(f.redisKey, newKey)) return f
-      return { ...f, redisKey: { key: newKey.key, bytes: newKey.bytes } }
-    })
-  }
-
-  // 上区缓存先改；勾选列表不能依赖树 checkChange（重建时常不触发）
-  favFolderPanelRef.value?.applyKeyRename(oldKey, newKey)
-  if (favoriteMode.value) {
-    favFolderChecked.value =
-      favFolderPanelRef.value?.patchCheckedAfterRename(favFolderChecked.value, oldKey, newKey) ??
-      favFolderChecked.value
-    favKeysChecked.value = favKeysChecked.value.map(k =>
-      sameRedisKey(k, oldKey) || sameRedisKey(k, newKey)
-        ? { key: newKey.key, bytes: newKey.bytes }
-        : k,
-    )
-    syncFavoriteChecked()
-  }
-
-  nextTick(() => {
-    scrollKeyToTrees(newKey)
-  })
-}
-
-const dbList = ref<RedisDB[]>([])
-
-/** 当前 db 不在可见列表时切到第一项，并同步 Redis SELECT */
-async function syncDbToVisibleList(): Promise<boolean> {
-  if (!share.conn || dbList.value.length === 0) return false
-  const prevDb = share.conn.db
-  if (dbList.value.some(d => d.db === prevDb)) return false
-  share.conn.db = dbList.value[0].db
-  await meCommands.selectDb(share.conn.id, share.conn.db)
-  return true
-}
-
-async function refreshDbList(): Promise<boolean> {
-  if (!share.conn) return false
-  let list = await meCommands.dbList(share.conn!.id)
-  // meta.dbShowLimit：下拉只显示 db0 .. db(N-1)，未设则不限制
-  const limit = share.conn.meta?.dbShowLimit
-  if (typeof limit === 'number' && limit > 0) {
-    list = list.filter(d => d.db < limit)
-  }
-  dbList.value = list
-  return syncDbToVisibleList()
-}
-
-async function onDbShowLimitChange(val: number | undefined | null): Promise<void> {
-  if (!share.conn) return
-  share.conn.meta ??= {}
-  if (typeof val === 'number' && val > 0) {
-    share.conn.meta.dbShowLimit = val
-  } else {
-    delete share.conn.meta.dbShowLimit
-  }
-  const dbChanged = await refreshDbList()
-  if (dbChanged) await refresh()
-}
-
-async function selectDB(): Promise<void> {
-  if (!share.conn) return
-  await meCommands.selectDb(share.conn!.id, share.conn.db)
-  await refresh()
-}
-
-/** db 下拉展示文案：db0 (123) */
-function formatDbLabel(db: number): string {
-  return `db${db} (${share.dbSizeMap['db' + db] ?? 0})`
-}
-
-/** el-option :label，含自定义库名，供 filterable 搜索 */
-function formatDbOptionLabel(db: number): string {
-  return formatDbLabel(db) + (share.conn?.meta?.['db' + db] || '')
-}
-
-/** 集群 Valkey 9+ 多库：el-select 位置仅展示当前 db，不支持切换 */
-const showClusterDbLabel = computed(() =>
-  Boolean(share.conn?.cluster && share.capabilities.clusterDbSupported),
+// 底栏：取消收藏可含目录根；导出/传输/TTL/删除必须有已上屏勾选叶子键
+const checkedDisabled = computed(() => {
+  if (share.exportImporting) return true
+  if (favoriteMode.value) return favoriteCheckedCount.value === 0
+  return checkedKeyList.value.length === 0
+})
+const checkedKeysDisabled = computed(() => {
+  if (share.exportImporting) return true
+  return checkedKeyList.value.length === 0
+})
+const checkedBtnClass = computed(() => (checkedDisabled.value ? ['icon-disabled'] : ['icon-btn']))
+const checkedKeysBtnClass = computed(() =>
+  checkedKeysDisabled.value ? ['icon-disabled'] : ['icon-btn'],
 )
+const ttlSetRef = useTemplateRef<InstanceType<typeof TTLSet>>('ttlSetRef')
 
+function syncFavoriteChecked(): void {
+  if (favoriteCheckedZone.value === 'folders') {
+    checkedKeyList.value = favFolderChecked.value
+    return
+  }
+  if (favoriteCheckedZone.value === 'keys') {
+    checkedKeyList.value = favKeysChecked.value
+    return
+  }
+  checkedKeyList.value = []
+}
+
+function clearFavoriteChecked(): void {
+  checkedKeyList.value = []
+  favFolderChecked.value = []
+  favKeysChecked.value = []
+  favFolderPathsChecked.value = []
+}
+
+function toggleChecked(): void {
+  if (favoriteMode.value) {
+    if (favoriteCheckedZone.value === 'none') return
+    exitCheckedMode()
+  } else {
+    showCheckbox.value = !showCheckbox.value
+    if (!showCheckbox.value) checkedKeyList.value = []
+  }
+}
+
+/** zone：收藏模式指定上/下区；正常模式忽略 */
+function enterCheckedMode(zone: 'folders' | 'keys' | 'main' = 'main'): void {
+  if (favoriteMode.value) {
+    if (zone === 'main') return
+    // 切到目标区勾选：另一区退出勾选模式，但分区内容仍展示
+    favoriteCheckedZone.value = zone
+    clearFavoriteChecked()
+    return
+  }
+  if (showCheckbox.value) return
+  showCheckbox.value = true
+  checkedKeyList.value = []
+}
+
+function exitCheckedMode(): void {
+  if (favoriteMode.value) {
+    if (favoriteCheckedZone.value === 'none') return
+    favoriteCheckedZone.value = 'none'
+    clearFavoriteChecked()
+    return
+  }
+  if (!showCheckbox.value) return
+  showCheckbox.value = false
+  checkedKeyList.value = []
+}
+
+function checkChange(redisKeys: RedisKey_Deserialize[]): void {
+  if (favoriteMode.value) {
+    if (favoriteCheckedZone.value !== 'keys') return
+    favKeysChecked.value = redisKeys
+    syncFavoriteChecked()
+  } else {
+    checkedKeyList.value = redisKeys
+  }
+}
+
+function onFolderCheckChange(redisKeys: RedisKey_Deserialize[]): void {
+  if (favoriteCheckedZone.value !== 'folders') return
+  favFolderChecked.value = redisKeys
+  syncFavoriteChecked()
+}
+
+function onFavoriteFolderPathCheckChange(paths: string[]): void {
+  if (favoriteCheckedZone.value !== 'folders') return
+  favFolderPathsChecked.value = paths
+}
+
+function exportChecked(): void {
+  if (checkedKeyList.value.length === 0) return
+  keyBatchRef.value?.open({ match: '', keyList: checkedKeyList.value }, 'export')
+}
+
+/** 只传输已上屏勾选键；源锁定当前连接与库，不按 match 再扫 */
+function migrateChecked(): void {
+  if (checkedKeyList.value.length === 0) return
+  openKeyMigrate()
+}
+
+function ttlChecked(): void {
+  if (checkedKeyList.value.length === 0) return
+  ttlSetRef.value?.open({ keyList: checkedKeyList.value })
+}
+
+function deleteChecked(): void {
+  if (checkedKeyList.value.length === 0) return
+  keyBatchRef.value?.open({ match: '', keyList: checkedKeyList.value }, 'delete')
+}
+
+function favoriteChecked(): void {
+  if (!share.conn || checkedKeyList.value.length === 0) return
+  const connId = share.conn.id
+  const db = share.conn.db
+  const allAlready = checkedKeyList.value.every(redisKey =>
+    isFavorited(favorites.value, connId, db, redisKey),
+  )
+  if (allAlready) {
+    meWarn(t('keyMain.favoriteCheckedAllAlready'))
+    return
+  }
+  let newFavorites = favorites.value
+  let count = 0
+  checkedKeyList.value.forEach(redisKey => {
+    const beforeLen = newFavorites.length
+    newFavorites = addFavorite(newFavorites, connId, db, redisKey)
+    if (newFavorites.length > beforeLen) count++
+  })
+  if (count > 0) {
+    favorites.value = newFavorites
+    meOk(t('keyMain.favoriteCheckedOk', { count }))
+  }
+}
+
+function unfavoriteChecked(): void {
+  if (!share.conn) return
+  const connId = share.conn.id
+  const db = share.conn.db
+  const keys = checkedKeyList.value
+  const folderPaths = favoriteMode.value ? favFolderPathsChecked.value : []
+  if (keys.length === 0 && folderPaths.length === 0) return
+
+  let newFavorites = favorites.value
+  const beforeKeyLen = newFavorites.length
+  for (const redisKey of keys) {
+    newFavorites = removeFavorite(newFavorites, connId, db, redisKey)
+  }
+  const keyCount = beforeKeyLen - newFavorites.length
+
+  let newFolders = favoriteFolders.value
+  const beforeFolderLen = newFolders.length
+  for (const path of folderPaths) {
+    newFolders = removeFavoriteFolder(newFolders, connId, db, path)
+  }
+  const folderCount = beforeFolderLen - newFolders.length
+
+  if (keyCount === 0 && folderCount === 0) {
+    meWarn(t('keyMain.unfavoriteCheckedNoneAlready'))
+    return
+  }
+  if (keyCount > 0) favorites.value = newFavorites
+  if (folderCount > 0) favoriteFolders.value = newFolders
+
+  if (keyCount > 0 && folderCount > 0) {
+    meOk(t('keyMain.unfavoriteCheckedMixedOk', { keyCount, folderCount }))
+  } else if (folderCount > 0) {
+    meOk(t('keyMain.unfavoriteCheckedFoldersOk', { count: folderCount }))
+  } else {
+    meOk(t('keyMain.unfavoriteCheckedOk', { count: keyCount }))
+  }
+  // 成功后退出多选，避免底栏计数残留 / 误点二次取消
+  exitCheckedMode()
+}
+// #endregion
+
+// #region 键操作
 const keyPrefix = ref('')
+const keyRenameRef = useTemplateRef<InstanceType<typeof KeyRename>>('keyRenameRef')
+const keyCopyRef = useTemplateRef<InstanceType<typeof KeyCopy>>('keyCopyRef')
+const fieldAddRef = useTemplateRef<InstanceType<typeof FieldAdd>>('fieldAddRef')
+const keyTreeRef = useTemplateRef<InstanceType<typeof KeyTree>>('keyTreeRef')
 
-// 选中键
 function chooseKey(redisKey: RedisKey_Deserialize): void {
   keyPrefix.value = redisKey.key + '-copy'
   share.redisKey = redisKey
@@ -835,47 +1382,6 @@ function contextFolder(command: string, folder: string): void {
   }
 }
 
-function onUnfavoriteFolder(path: string): void {
-  if (!share.conn) return
-  favoriteFolders.value = removeFavoriteFolder(
-    favoriteFolders.value,
-    share.conn.id,
-    share.conn.db,
-    path,
-  )
-  meOk(t('keyTree.unfavoriteOk'))
-}
-
-const keyRenameRef = useTemplateRef<InstanceType<typeof KeyRename>>('keyRenameRef')
-const keyCopyRef = useTemplateRef<InstanceType<typeof KeyCopy>>('keyCopyRef')
-
-onMounted(() => {
-  bus.on(KEY_DELETE, deleteKey)
-  bus.on(KEY_RENAME, renameKey)
-  bus.on(CONN_REFRESH, refresh)
-  // 终端 SELECT 切库：刷新键列表（refresh 内部 initReset 会清掉选中键，回到干净态）
-  bus.on(DB_SWITCH, refresh)
-  window.addEventListener('keydown', onKeyListRefreshHotkey, true)
-  connUi.openKeyCopy = (redisKey: RedisKey_Deserialize) => {
-    keyCopyRef.value?.open({ redisKey })
-  }
-  connUi.scrollKeyToTree = (redisKey: RedisKey_Deserialize) => {
-    scrollKeyToTrees(redisKey)
-  }
-  connUi.browseSearchIndex = (name: string) => {
-    void browseSearchIndex(name)
-  }
-})
-onUnmounted(() => {
-  bus.off(KEY_DELETE, deleteKey)
-  bus.off(KEY_RENAME, renameKey)
-  bus.off(CONN_REFRESH, refresh)
-  bus.off(DB_SWITCH, refresh)
-  window.removeEventListener('keydown', onKeyListRefreshHotkey, true)
-})
-
-const fieldAddRef = useTemplateRef<InstanceType<typeof FieldAdd>>('fieldAddRef')
-
 // 新增键下拉：选中类型后直接打开对话框并预设该类型
 function chooseAddKeyType(keyTypeSelected: string): void {
   addKey(keyTypeSelected)
@@ -889,8 +1395,6 @@ function addKey(type?: string): void {
     ...(type ? { type: toRedisTypeName(type) } : {}),
   })
 }
-
-const keyTreeRef = useTemplateRef<InstanceType<typeof KeyTree>>('keyTreeRef')
 
 /** 收藏模式上区 + 下区两棵树都尝试定位（键可能只在其中一区） */
 function scrollKeyToTrees(redisKey: RedisKey_Deserialize): void {
@@ -908,141 +1412,63 @@ function addKeyOk(redisKey: RedisKey_Deserialize): void {
   bus.emit(INFO_REFRESH)
 }
 
-const keyBatchRef = useTemplateRef<InstanceType<typeof KeyBatch>>('keyBatchRef')
-function deleteFolder(folder: string): void {
-  keyBatchRef.value?.open({ match: folderMatchExpr(folder, keySep.value), keyList: [] }, 'delete')
-}
-function exportFolder(folder: string): void {
-  keyBatchRef.value?.open({ match: folderMatchExpr(folder, keySep.value), keyList: [] }, 'export')
-}
-
-function batchKeyOk(mode: string): void {
-  if (mode === 'delete') {
-    // 收藏模式上区有独立 SCAN 缓存，需与 F5 一样重扫已展开目录
-    if (favoriteMode.value) {
-      void favFolderPanelRef.value?.reloadExpanded()
-      // 与批量取消收藏一致：删完退出多选，避免勾选残留已删键
-      exitCheckedMode()
-    }
-    reloadKeyList()
-    bus.emit(INFO_REFRESH)
-  } else {
-    share.exportImportingPercentage = 0
-    share.exportImporting = true
-    share.exportImportingTip = t('keyMain.exporting')
-    tauriListen('export')
+function deleteKey(redisKey: RedisKey_Deserialize): void {
+  scanBuffer = scanBuffer.filter(rk => !sameRedisKey(rk, redisKey))
+  flushScanToUi(true)
+  share.redisKey = null
+  favFolderPanelRef.value?.applyKeyDelete(redisKey)
+  if (favoriteMode.value) {
+    favFolderChecked.value = favFolderChecked.value.filter(k => !sameRedisKey(k, redisKey))
+    favKeysChecked.value = favKeysChecked.value.filter(k => !sameRedisKey(k, redisKey))
+    syncFavoriteChecked()
   }
 }
 
-const keyImportRef = useTemplateRef<InstanceType<typeof KeyImport>>('keyImportRef')
-function importData(): void {
-  keyImportRef.value?.open()
-}
+// 重命名后：flush 键树（label/id 按新 key 重建），并同步收藏里的键身份
+function renameKey(payload: { oldKey: RedisKey_Deserialize; newKey: RedisKey_Deserialize }): void {
+  const { oldKey, newKey } = payload
+  // KeyRename 已原地改过列表里的对象；再写一遍以兼容非同一引用
+  for (const rk of scanBuffer) {
+    if (sameRedisKey(rk, oldKey) || sameRedisKey(rk, newKey)) {
+      rk.key = newKey.key
+      rk.bytes = newKey.bytes
+    }
+  }
+  flushScanToUi(true)
 
-/** 连接扩展「键传输」：源锁定当前；有勾选则带入已选键 */
-function openKeyMigrate(): void {
-  if (!share.conn) return
-  bus.emit(OPEN_KEY_MIGRATE, {
-    sourceLocked: true,
-    sourceConnId: share.conn.id,
-    sourceDb: share.conn.db,
-    keyList: checkedKeyList.value.length > 0 ? [...checkedKeyList.value] : [],
-    match: checkedKeyList.value.length > 0 ? '' : '*',
-  })
-}
-function importStart(): void {
-  share.exportImportingPercentage = 0
-  share.exportImporting = true
-  share.exportImportingTip = t('keyMain.importing')
-  tauriListen('import')
-}
-//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  if (share.conn) {
+    const { id, db } = share.conn
+    favorites.value = favorites.value.map(f => {
+      if (f.connId !== id || f.db !== db) return f
+      if (!sameRedisKey(f.redisKey, oldKey) && !sameRedisKey(f.redisKey, newKey)) return f
+      return { ...f, redisKey: { key: newKey.key, bytes: newKey.bytes } }
+    })
+  }
 
-let unlisten: UnlistenFn | null = null
-async function tauriListen(eventName: 'export' | 'import'): Promise<void> {
-  unlisten = await listen<ImportExportProgressPayload>(eventName, event => {
-    const payload = event.payload
-    if (!share.conn || payload.id !== share.conn!.id) return
-    share.exportImportingPercentage = Math.round(
-      ((payload.okCount + payload.errCount + payload.ignoreCount) / payload.totalCount) * 100,
+  // 上区缓存先改；勾选列表不能依赖树 checkChange（重建时常不触发）
+  favFolderPanelRef.value?.applyKeyRename(oldKey, newKey)
+  if (favoriteMode.value) {
+    favFolderChecked.value =
+      favFolderPanelRef.value?.patchCheckedAfterRename(favFolderChecked.value, oldKey, newKey) ??
+      favFolderChecked.value
+    favKeysChecked.value = favKeysChecked.value.map(k =>
+      sameRedisKey(k, oldKey) || sameRedisKey(k, newKey)
+        ? { key: newKey.key, bytes: newKey.bytes }
+        : k,
     )
+    syncFavoriteChecked()
+  }
 
-    if (payload.finished) {
-      tauriUnlisten()
-      share.exportImportingPercentage = 100
-      share.exportImporting = false
-      meOk(
-        t(`keyMain.${eventName}Result`, payload as unknown as Record<string, unknown>),
-        true,
-        t(`keyMain.${eventName}Done`),
-      )
-
-      // 导入完成后刷新键列表与连接信息
-      if (eventName === 'import') {
-        reloadKeyList()
-        bus.emit(INFO_REFRESH)
-      }
-    }
+  nextTick(() => {
+    scrollKeyToTrees(newKey)
   })
 }
+// #endregion
 
-function tauriUnlisten(): void {
-  if (unlisten) {
-    unlisten()
-    unlisten = null
-  }
-}
-onUnmounted(() => tauriUnlisten())
-//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
+// #region 导入导出
+const keyBatchRef = useTemplateRef<InstanceType<typeof KeyBatch>>('keyBatchRef')
+const keyImportRef = useTemplateRef<InstanceType<typeof KeyImport>>('keyImportRef')
 const keyMemoryRef = useTemplateRef<InstanceType<typeof KeyMemory>>('keyMemoryRef')
-function keyMemory(folder: string): void {
-  keyMemoryRef.value?.open({ match: folderMatchExpr(folder, keySep.value) })
-}
-
-// 键显示类型: tree/list; 树形列表排序方式: 字母排序/数量排序
-// 主列表超阈值时临时平铺；收藏区键少，仍跟设置走
-const keyShowTree = computed(() => {
-  if (!favoriteMode.value && forceListForLargeKeys.value) return false
-  return meTauri.settings.keyShow === 'tree'
-})
-
-function toggleKeyShow(): void {
-  // 临时平铺下切回树形：只改本次浏览，不改设置
-  if (!favoriteMode.value && forceListForLargeKeys.value) {
-    forceListForLargeKeys.value = false
-    keepTreeForLargeKeys.value = true
-    return
-  }
-  meTauri.settings.keyShow = keyShowTree.value ? 'list' : 'tree'
-}
-
-const sortByCount = computed({
-  get() {
-    return meTauri.settings.keySort === 'count'
-  },
-  set(newValue: boolean) {
-    meTauri.settings.keySort = newValue ? 'count' : 'alphabet'
-  },
-})
-
-const showKeyMemory = computed({
-  get() {
-    return !!meTauri.settings.keyShowMemory
-  },
-  set(newValue: boolean) {
-    meTauri.settings.keyShowMemory = newValue
-  },
-})
-
-const showKeyTtl = computed({
-  get() {
-    return !!meTauri.settings.keyShowTtl
-  },
-  set(newValue: boolean) {
-    meTauri.settings.keyShowTtl = newValue
-  },
-})
 
 async function handleCommand(command: string): Promise<void> {
   if (command === 'toggleKeyShow') {
@@ -1072,16 +1498,100 @@ async function handleCommand(command: string): Promise<void> {
   }
 }
 
-function clearFavorites(): void {
-  if (!share.conn || !hasAnyFavorite.value) return
-  meConfirm(t('keyMain.clearFavoritesConfirm'), () => {
-    const id = share.conn!.id
-    const db = share.conn!.db
-    favorites.value = clearFavoritesForDb(favorites.value, id, db)
-    favoriteFolders.value = clearFavoriteFoldersForDb(favoriteFolders.value, id, db)
-    favFolderPanelRef.value?.resetScans()
-    meOk(t('keyMain.clearFavoritesOk'))
+function deleteFolder(folder: string): void {
+  keyBatchRef.value?.open({ match: folderMatchExpr(folder, keySep.value), keyList: [] }, 'delete')
+}
+function exportFolder(folder: string): void {
+  keyBatchRef.value?.open({ match: folderMatchExpr(folder, keySep.value), keyList: [] }, 'export')
+}
+
+function batchKeyOk(mode: string): void {
+  if (mode === 'delete') {
+    // 收藏模式上区有独立 SCAN 缓存，需与 F5 一样重扫已展开目录
+    if (favoriteMode.value) {
+      void favFolderPanelRef.value?.reloadExpanded()
+      // 与批量取消收藏一致：删完退出多选，避免勾选残留已删键
+      exitCheckedMode()
+    }
+    reloadKeyList()
+    bus.emit(INFO_REFRESH)
+  } else {
+    share.exportImportingPercentage = 0
+    share.exportImporting = true
+    share.exportImportingTip = t('keyMain.exporting')
+    tauriListen('export')
+  }
+}
+
+function importData(): void {
+  keyImportRef.value?.open()
+}
+
+/** 连接扩展「键传输」：源锁定当前；有勾选则带入已选键 */
+function openKeyMigrate(): void {
+  if (!share.conn) return
+  bus.emit(OPEN_KEY_MIGRATE, {
+    sourceLocked: true,
+    sourceConnId: share.conn.id,
+    sourceDb: share.conn.db,
+    keyList: checkedKeyList.value.length > 0 ? [...checkedKeyList.value] : [],
+    match: checkedKeyList.value.length > 0 ? '' : '*',
   })
+}
+function importStart(): void {
+  share.exportImportingPercentage = 0
+  share.exportImporting = true
+  share.exportImportingTip = t('keyMain.importing')
+  tauriListen('import')
+}
+
+// 导入/导出进度事件，字段与后端约定
+interface ImportExportProgressPayload {
+  id: string
+  okCount: number
+  errCount: number
+  ignoreCount: number
+  totalCount: number
+  finished: boolean
+}
+
+let unlisten: UnlistenFn | null = null
+async function tauriListen(eventName: 'export' | 'import'): Promise<void> {
+  unlisten = await listen<ImportExportProgressPayload>(eventName, event => {
+    const payload = event.payload
+    if (!share.conn || payload.id !== share.conn!.id) return
+    share.exportImportingPercentage = Math.round(
+      ((payload.okCount + payload.errCount + payload.ignoreCount) / payload.totalCount) * 100,
+    )
+
+    if (payload.finished) {
+      tauriUnlisten()
+      share.exportImportingPercentage = 100
+      share.exportImporting = false
+      meOk(
+        t(`keyMain.${eventName}Result`, payload as unknown as Record<string, unknown>),
+        true,
+        t(`keyMain.${eventName}Done`),
+      )
+
+      if (eventName === 'import') {
+        reloadKeyList()
+        bus.emit(INFO_REFRESH)
+      }
+    }
+  })
+}
+
+function tauriUnlisten(): void {
+  if (unlisten) {
+    unlisten()
+    unlisten = null
+  }
+}
+onUnmounted(() => tauriUnlisten())
+
+function keyMemory(folder: string): void {
+  keyMemoryRef.value?.open({ match: folderMatchExpr(folder, keySep.value) })
 }
 
 function flushDb(): void {
@@ -1125,7 +1635,7 @@ async function mockData(): Promise<void> {
           await meCommands.mockData(share.conn!.id, count)
           remaining -= count
           share.exportImportingPercentage = Math.round(((total - remaining) / total) * 100)
-          await sleep(100) // 睡眠10ms以便其他动作可以获取到锁, 同时避免UI界面卡顿
+          await sleep(100) // 让出连接锁，同时避免界面卡住
         }
         meOk(t('keyHeader.mockOk'))
         bus.emit(INFO_REFRESH)
@@ -1135,525 +1645,12 @@ async function mockData(): Promise<void> {
     },
   )
 }
-
-// 多选：正常模式用 showCheckbox；收藏模式用 favoriteCheckedZone（上下区互斥勾选，两侧列表始终展示）
-const showCheckbox = ref(false)
-/** 收藏模式：none | 仅上区目录勾选 | 仅下区键勾选 */
-const favoriteCheckedZone = ref<'none' | 'folders' | 'keys'>('none')
-const checkedKeyList = ref<RedisKey_Deserialize[]>([])
-
-const inCheckedMode = computed(() =>
-  favoriteMode.value ? favoriteCheckedZone.value !== 'none' : showCheckbox.value,
-)
-const folderPaneCheckbox = computed(
-  () => favoriteMode.value && favoriteCheckedZone.value === 'folders',
-)
-const keysPaneCheckbox = computed(() => favoriteMode.value && favoriteCheckedZone.value === 'keys')
-
-function syncFavoriteChecked(): void {
-  if (favoriteCheckedZone.value === 'folders') {
-    checkedKeyList.value = favFolderChecked.value
-    return
-  }
-  if (favoriteCheckedZone.value === 'keys') {
-    checkedKeyList.value = favKeysChecked.value
-    return
-  }
-  checkedKeyList.value = []
-}
-
-/** 收藏多选计数：目录区含键+目录根；键区仅键 */
-const favoriteCheckedCount = computed(() => {
-  if (favoriteCheckedZone.value === 'folders') {
-    return checkedKeyList.value.length + favFolderPathsChecked.value.length
-  }
-  if (favoriteCheckedZone.value === 'keys') return checkedKeyList.value.length
-  return 0
-})
-
-function clearFavoriteChecked(): void {
-  checkedKeyList.value = []
-  favFolderChecked.value = []
-  favKeysChecked.value = []
-  favFolderPathsChecked.value = []
-}
-
-/** 退出收藏，不在这里重查。浏览数据会自己切到索引查询。 */
-function leaveFavoriteMode(): void {
-  if (!favoriteMode.value) return
-  favFolderPanelRef.value?.resetScans()
-  favoriteMode.value = false
-  showCheckbox.value = false
-  favoriteCheckedZone.value = 'none'
-  clearFavoriteChecked()
-}
-
-function toggleChecked(): void {
-  if (favoriteMode.value) {
-    if (favoriteCheckedZone.value === 'none') return
-    exitCheckedMode()
-  } else {
-    showCheckbox.value = !showCheckbox.value
-    if (!showCheckbox.value) checkedKeyList.value = []
-  }
-}
-
-async function toggleFavoriteMode(): Promise<void> {
-  if (favoriteMode.value) {
-    leaveFavoriteMode()
-    // 进入收藏时关键字被清空，退出后按空查询重新拉一页，避免列表还是上一次的值查询
-    if (searchMode.value) void runSearchKeys(false, false)
-  } else {
-    // 进入收藏前停掉主列表 SCAN，避免与目录 SCAN 抢连接锁
-    await stopScanIfRunning()
-    keyword.value = ''
-    exact.value = false
-    showCheckbox.value = false
-    favoriteCheckedZone.value = 'none'
-    clearFavoriteChecked()
-    favoriteMode.value = true
-  }
-}
-
-/** zone：收藏模式指定上/下区；正常模式忽略 */
-function enterCheckedMode(zone: 'folders' | 'keys' | 'main' = 'main'): void {
-  if (favoriteMode.value) {
-    if (zone === 'main') return
-    // 切到目标区勾选：另一区退出勾选模式，但分区内容仍展示
-    favoriteCheckedZone.value = zone
-    clearFavoriteChecked()
-    return
-  }
-  if (showCheckbox.value) return
-  showCheckbox.value = true
-  checkedKeyList.value = []
-}
-
-function exitCheckedMode(): void {
-  if (favoriteMode.value) {
-    if (favoriteCheckedZone.value === 'none') return
-    favoriteCheckedZone.value = 'none'
-    clearFavoriteChecked()
-    return
-  }
-  if (!showCheckbox.value) return
-  showCheckbox.value = false
-  checkedKeyList.value = []
-}
-
-function checkChange(redisKeys: RedisKey_Deserialize[]): void {
-  if (favoriteMode.value) {
-    if (favoriteCheckedZone.value !== 'keys') return
-    favKeysChecked.value = redisKeys
-    syncFavoriteChecked()
-  } else {
-    checkedKeyList.value = redisKeys
-  }
-}
-
-function onFolderCheckChange(redisKeys: RedisKey_Deserialize[]): void {
-  if (favoriteCheckedZone.value !== 'folders') return
-  favFolderChecked.value = redisKeys
-  syncFavoriteChecked()
-}
-
-function onFavoriteFolderPathCheckChange(paths: string[]): void {
-  if (favoriteCheckedZone.value !== 'folders') return
-  favFolderPathsChecked.value = paths
-}
-
-/** 上区右键：多选只进目录区 */
-function onFolderPanelContextKey(command: string, redisKey: RedisKey_Deserialize): void {
-  if (command === 'checkedMode') {
-    enterCheckedMode('folders')
-    return
-  }
-  if (command === 'exitCheckedMode') {
-    exitCheckedMode()
-    return
-  }
-  contextKey(command, redisKey)
-}
-
-function onFolderPanelContextFolder(command: string, folder: string): void {
-  if (command === 'checkedMode') {
-    enterCheckedMode('folders')
-    return
-  }
-  if (command === 'exitCheckedMode') {
-    exitCheckedMode()
-    return
-  }
-  contextFolder(command, folder)
-}
-
-// 下区右键：多选只进键区
-function onKeysPanelContextKey(command: string, redisKey: RedisKey_Deserialize): void {
-  if (command === 'checkedMode') {
-    enterCheckedMode('keys')
-    return
-  }
-  if (command === 'exitCheckedMode') {
-    exitCheckedMode()
-    return
-  }
-  contextKey(command, redisKey)
-}
-
-function onKeysPanelContextFolder(command: string, folder: string): void {
-  if (command === 'checkedMode') {
-    enterCheckedMode('keys')
-    return
-  }
-  if (command === 'exitCheckedMode') {
-    exitCheckedMode()
-    return
-  }
-  contextFolder(command, folder)
-}
-
-// 多选底栏批处理设计：普通模式与收藏上下区同一套
-// - 导出 | 传输 | TTL | 删除 | 收藏或取消收藏；对象=已上屏勾选叶子键
-// - 收藏模式最后一项是取消收藏（上区目录根也算）
-// - 导出/传输/TTL/删除只处理已上屏且已勾选的叶子键（扫描多少处理多少），
-//   不因勾选目录根再去 path:* 二次 SCAN；仅勾选空目录根时这几项禁用
-// - 取消收藏：目录根 path + 勾选键都算（目录根不依赖是否已扫出子键）
-const checkedDisabled = computed(() => {
-  if (share.exportImporting) return true
-  if (favoriteMode.value) return favoriteCheckedCount.value === 0
-  return checkedKeyList.value.length === 0
-})
-// 导出/传输/TTL/删除：必须有已上屏的勾选叶子键
-const checkedKeysDisabled = computed(() => {
-  if (share.exportImporting) return true
-  return checkedKeyList.value.length === 0
-})
-const checkedBtnClass = computed(() => (checkedDisabled.value ? ['icon-disabled'] : ['icon-btn']))
-const checkedKeysBtnClass = computed(() =>
-  checkedKeysDisabled.value ? ['icon-disabled'] : ['icon-btn'],
-)
-
-function exportChecked(): void {
-  if (checkedKeyList.value.length === 0) return
-  keyBatchRef.value?.open({ match: '', keyList: checkedKeyList.value }, 'export')
-}
-
-/** 只传输已上屏勾选键；源锁定当前连接与库，不按 match 再扫 */
-function migrateChecked(): void {
-  if (checkedKeyList.value.length === 0) return
-  openKeyMigrate()
-}
-
-const ttlSetRef = useTemplateRef<InstanceType<typeof TTLSet>>('ttlSetRef')
-function ttlChecked(): void {
-  if (checkedKeyList.value.length === 0) return
-  ttlSetRef.value?.open({ keyList: checkedKeyList.value })
-}
-
-function deleteChecked(): void {
-  if (checkedKeyList.value.length === 0) return
-  keyBatchRef.value?.open({ match: '', keyList: checkedKeyList.value }, 'delete')
-}
-
-function favoriteChecked(): void {
-  if (!share.conn || checkedKeyList.value.length === 0) return
-  const connId = share.conn.id
-  const db = share.conn.db
-  const allAlready = checkedKeyList.value.every(redisKey =>
-    isFavorited(favorites.value, connId, db, redisKey),
-  )
-  if (allAlready) {
-    meWarn(t('keyMain.favoriteCheckedAllAlready'))
-    return
-  }
-  let newFavorites = favorites.value
-  let count = 0
-  checkedKeyList.value.forEach(redisKey => {
-    const beforeLen = newFavorites.length
-    newFavorites = addFavorite(newFavorites, connId, db, redisKey)
-    if (newFavorites.length > beforeLen) count++
-  })
-  if (count > 0) {
-    favorites.value = newFavorites
-    meOk(t('keyMain.favoriteCheckedOk', { count }))
-  }
-}
-
-function unfavoriteChecked(): void {
-  if (!share.conn) return
-  const connId = share.conn.id
-  const db = share.conn.db
-  const keys = checkedKeyList.value
-  const folderPaths = favoriteMode.value ? favFolderPathsChecked.value : []
-  if (keys.length === 0 && folderPaths.length === 0) return
-
-  let newFavorites = favorites.value
-  const beforeKeyLen = newFavorites.length
-  for (const redisKey of keys) {
-    newFavorites = removeFavorite(newFavorites, connId, db, redisKey)
-  }
-  const keyCount = beforeKeyLen - newFavorites.length
-
-  let newFolders = favoriteFolders.value
-  const beforeFolderLen = newFolders.length
-  for (const path of folderPaths) {
-    newFolders = removeFavoriteFolder(newFolders, connId, db, path)
-  }
-  const folderCount = beforeFolderLen - newFolders.length
-
-  if (keyCount === 0 && folderCount === 0) {
-    meWarn(t('keyMain.unfavoriteCheckedNoneAlready'))
-    return
-  }
-  if (keyCount > 0) favorites.value = newFavorites
-  if (folderCount > 0) favoriteFolders.value = newFolders
-
-  if (keyCount > 0 && folderCount > 0) {
-    meOk(t('keyMain.unfavoriteCheckedMixedOk', { keyCount, folderCount }))
-  } else if (folderCount > 0) {
-    meOk(t('keyMain.unfavoriteCheckedFoldersOk', { count: folderCount }))
-  } else {
-    meOk(t('keyMain.unfavoriteCheckedOk', { count: keyCount }))
-  }
-  // 成功后退出多选，避免底栏计数残留 / 误点二次取消
-  exitCheckedMode()
-}
-
-function editDbName(db: number): void {
-  if (!share.conn) return
-  mePrompt(
-    t('keyMain.editDbName', { index: db }),
-    {
-      inputValue: String(share.conn.meta?.['db' + db] ?? ''),
-      inputPlaceholder: t('keyMain.editDbNamePlaceholder'),
-    },
-    ({ value }) => {
-      share.conn!.meta ??= {}
-      share.conn!.meta['db' + db] = value
-    },
-  )
-}
-
-//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-// #region 索引查询
-// 状态在上面。这里是 FT._LIST / FT.SEARCH。条数用键扫描设置，后端不封顶。
-
-/** 回车、加载更多、加载全部、暂停后继续。索引模式走 FT.SEARCH，否则仍是 SCAN。 */
-function queryKeyList(append: boolean, loadAll = false, restart = false): void {
-  if (searchMode.value) void runSearchKeys(append, loadAll, restart)
-  else {
-    // 回车 / 点历史的精确搜索才打开；加载更多、暂停继续不打开
-    const openExact =
-      !append && !loadAll && exact.value && !favoriteMode.value && keyword.value.trim() !== ''
-    void scanKey(append, loadAll, restart, openExact)
-  }
-}
-
-function chooseKeyType(keyTypeSelected: string): void {
-  hideSearchHistory()
-  const leavingSearch = searchMode.value && keyTypeSelected !== SEARCH_TYPE
-  keyType.value = keyTypeSelected
-  keyword.value = ''
-  if (keyTypeSelected === SEARCH_TYPE) {
-    void enterSearchMode()
-    return
-  }
-  // 离开索引查询时先停掉进行中的 FT.SEARCH，再走原来的 SCAN
-  void scanKey(false, false, leavingSearch)
-}
-
-/** 上次索引按「连接 + 库」记。索引跟着库走，换库不能沿用上一个库的名字。 */
-function searchMemoryKey(): string {
-  if (!share.conn) return ''
-  return `${share.conn.id}\0${share.conn.db}`
-}
-
-function resetSearchState(): void {
-  searchIndexes.value = []
-  searchIndex.value = ''
-  clearSearchHits()
-  loadingIndexes.value = false
-}
-
-function rememberSearchIndex(name: string): void {
-  const key = searchMemoryKey()
-  if (!key || !name) return
-  lastSearchIndex.value = { ...lastSearchIndex.value, [key]: name }
-}
-
-/** 只拉索引名。赋值时忽略选择框的 change，避免和紧接着的查询打两次。传入 prefer 时只选这个索引，没有就留空。 */
-async function loadSearchIndexes(prefer?: string): Promise<void> {
-  if (!share.conn) return
-  loadingIndexes.value = true
-  ignoreIndexChange = true
-  try {
-    searchIndexes.value = await meCommands.searchIndexNames(share.conn.id)
-    const remembered = lastSearchIndex.value[searchMemoryKey()]
-    // 指定了索引却不在列表里时留空，避免浏览数据落到别的索引上
-    if (prefer) {
-      searchIndex.value = searchIndexes.value.includes(prefer) ? prefer : ''
-    } else {
-      searchIndex.value =
-        searchIndexes.value.find(name => name === searchIndex.value) ??
-        searchIndexes.value.find(name => name === remembered) ??
-        searchIndexes.value[0] ??
-        ''
-    }
-    if (searchIndex.value) rememberSearchIndex(searchIndex.value)
-  } finally {
-    loadingIndexes.value = false
-    await nextTick()
-    ignoreIndexChange = false
-  }
-}
-
-/** 搜索页「浏览数据」：键区切到索引查询，选中该索引，按空条件查出键。 */
-async function browseSearchIndex(name: string): Promise<void> {
-  if (!share.conn || !name || !searchSupported.value) return
-  leaveFavoriteMode()
-  keyword.value = ''
-  const already = searchMode.value
-  if (!already) keyType.value = SEARCH_TYPE
-  await stopScanIfRunning()
-  exact.value = false
-  cursor.value = null
-  scanPaused.value = false
-  if (!already) clearSearchHits()
-  await loadSearchIndexes(name)
-  if (searchIndex.value !== name) {
-    clearSearchHits()
-    return
-  }
-  await runSearchKeys(false, false)
-}
-
-/** 停掉 SCAN，先清空键列表再拉索引。拉索引期间不要留着上一轮扫描结果。 */
-async function enterSearchMode(): Promise<void> {
-  await stopScanIfRunning()
-  exact.value = false
-  cursor.value = null
-  scanPaused.value = false
-  clearSearchHits()
-  await loadSearchIndexes()
-  await runSearchKeys(false, false)
-}
-
-/** 换索引时丢掉上一条查询，按空条件重查。程序赋值选中项会进来，用 ignoreIndexChange 挡掉。 */
-async function onSearchIndexChange(name: string): Promise<void> {
-  if (ignoreIndexChange) return
-  rememberSearchIndex(name)
-  keyword.value = ''
-  await runSearchKeys(false, false, true)
-}
-
-/** 只刷新索引名。选中的名字变了才清空并重查，没变就留着当前键列表。 */
-async function onRefreshSearchIndexes(): Promise<void> {
-  if (loadingIndexes.value || loading.value) return
-  const prev = searchIndex.value
-  await loadSearchIndexes()
-  if (searchIndex.value !== prev) {
-    keyword.value = ''
-    await runSearchKeys(false, false)
-  }
-}
-
-/** 右键刷新、导入结束。索引模式要停掉进行中的查询；SCAN 保持原来的不重启。 */
-function reloadKeyList(): void {
-  queryKeyList(false, false, searchMode.value)
-}
-
-/** F5：索引模式重查并返回 true，调用方就不再 SCAN。 */
-async function refreshSearchList(): Promise<boolean> {
-  if (!searchMode.value) return false
-  await runSearchKeys(false, false, true)
-  return true
-}
-
-/** 清空本次命中。索引列表和上次选中的名字留着。 */
-function clearSearchHits(): void {
-  searchTotal.value = 0
-  searchOffset.value = 0
-  resetLargeKeyShow()
-  scanBuffer = []
-  keyList.value = []
-}
-
-/** append 续页，loadAll 一直翻到 total，restart 先停掉进行中的查询。空查询由后端按 *。 */
-async function runSearchKeys(append = false, loadAll = false, restart = false): Promise<void> {
-  if (!share.conn || !searchMode.value) return
-  if (loading.value) {
-    if (!restart) return
-    await stopScanIfRunning()
-  }
-  if (!searchIndex.value) {
-    clearSearchHits()
-    return
-  }
-
-  scanLoadAll.value = loadAll
-  loading.value = true
-  scanCancelled.value = false
-  if (!append) {
-    ftQueryHistory.value = rememberFtQuery(ftQueryHistory.value, keyword.value)
-    scanPaused.value = false
-    scanBatchCount.value = 0
-    keepTreeForLargeKeys.value = false
-    clearSearchHits()
-    clearKeyMemoryCacheForConn(share.conn.id)
-    clearKeyTtlCacheForConn(share.conn.id)
-  }
-  try {
-    if (loadAll) await searchKeysAll()
-    else await searchKeysPage()
-  } finally {
-    flushScanToUi(true)
-    loading.value = false
-    if (searchOffset.value >= searchTotal.value) scanPaused.value = false
-  }
-}
-
-/** 一页 FT.SEARCH。条数用键扫描设置，命中只取键名填进现有列表。 */
-async function searchKeysPage(): Promise<void> {
-  const res = await meCommands.searchQuery(share.conn!.id, {
-    index: searchIndex.value,
-    query: keyword.value.trim(),
-    offset: searchOffset.value,
-    count: SCAN_FETCH_COUNT.value,
-    withScores: false,
-    noContent: true,
-    vectorFields: [],
-  })
-  searchTotal.value = res.total
-  const seen = new Set(scanBuffer.map(redisKeyId))
-  for (const hit of res.hits) {
-    const redisKey = { key: hit.key, bytes: '' }
-    const id = redisKeyId(redisKey)
-    if (seen.has(id)) continue
-    seen.add(id)
-    scanBuffer.push(redisKey)
-  }
-  // 空页说明没有更多，把 offset 推到 total，避免加载全部时空转
-  searchOffset.value = res.hits.length === 0 ? res.total : searchOffset.value + res.hits.length
-  scanBatchCount.value++
-  flushScanToUi()
-}
-
-/** 按页往后翻，直到拿满 total 或用户暂停。空页会把偏移推到 total，避免空转。 */
-async function searchKeysAll(): Promise<void> {
-  if (searchTotal.value > 0 && searchOffset.value >= searchTotal.value) return
-  do {
-    if (scanCancelled.value) return
-    const before = searchOffset.value
-    await searchKeysPage()
-    if (searchOffset.value === before) return
-  } while (!scanCancelled.value && searchOffset.value < searchTotal.value)
-}
-
 // #endregion
 </script>
 
 <template>
   <div class="key-main">
+    <!-- 顶栏：关键字、类型、扫描控制、索引选择 -->
     <div class="key-header">
       <template v-if="favoriteMode">
         <el-input v-model="keyword" :placeholder="t('keyMain.favoriteFilter')" clearable />
@@ -1788,6 +1785,7 @@ async function searchKeysAll(): Promise<void> {
       </template>
     </div>
 
+    <!-- 键列表：普通模式一棵树；收藏模式上下分区 -->
     <div class="key-list" :class="{ 'is-favorite-mode': favoriteMode }">
       <template v-if="favoriteMode">
         <div ref="favFlexRef" class="fav-flex">
@@ -1895,6 +1893,7 @@ async function searchKeysAll(): Promise<void> {
       </template>
     </div>
 
+    <!-- 底栏：库与进度，或收藏退出，或多选批处理 -->
     <div class="key-footer">
       <!-- 左侧: 数据库|游标 -->
       <div class="me-flex" v-if="!inCheckedMode && share.conn">
@@ -2156,7 +2155,7 @@ async function searchKeysAll(): Promise<void> {
           placement="top" />
       </div>
     </div>
-    <!-- 字段新增、批量删除键、目录内存分析 -->
+    <!-- 弹框：新增、批量、导入、内存、TTL、重命名、复制 -->
     <FieldAdd ref="fieldAddRef" @success="addKeyOk" />
     <KeyBatch ref="keyBatchRef" @success="batchKeyOk" />
     <KeyImport ref="keyImportRef" @success="importStart" />
