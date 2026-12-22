@@ -388,9 +388,14 @@ function shouldSortScanUi(immediate: boolean): boolean {
 
 function commitScanUi(sort = true): void {
   cancelScanUiFlush()
-  if (sort) scanBuffer = sortBy(scanBuffer, ['key'])
-  // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
-  keyList.value = scanBuffer.slice()
+  if (sort) {
+    scanBuffer = sortBy(scanBuffer, ['key'])
+    // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
+    keyList.value = scanBuffer.slice()
+  } else {
+    // 平铺扫描中只追加本批新键
+    keyList.value = keyList.value.concat(scanBuffer.slice(keyList.value.length))
+  }
   syncLargeKeyShow(scanBuffer.length)
 }
 
@@ -437,6 +442,8 @@ async function scanKey(
       scanEstimateKeys.value = 0
       resetLargeKeyShow()
       resetScanBuffer()
+      // 新扫描从空列表追加；否则平铺续扫会把旧 keyList 当成前缀
+      keyList.value = []
       // 整表重扫时丢掉内存和 TTL 缓存，可见行会按新列表再查
       clearKeyMemoryCacheForConn(share.conn.id)
       clearKeyTtlCacheForConn(share.conn.id)

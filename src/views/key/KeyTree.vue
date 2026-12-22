@@ -141,15 +141,31 @@ const emptyText = computed(() => {
     : t('keyMain.scanning')
 })
 
+// 平铺扫描中已建节点；只在加载中且列表变长时追加尾部
+let listCacheLen = 0
+let listCacheNodes: KeyBuildNode[] = []
+
 const treeData = computed(() => {
   // 收藏目录单树：顶层为各收藏 path
   if (useFolderGroups.value) {
+    listCacheLen = 0
+    listCacheNodes = []
     return props.folderKeyGroups.map(g => buildFavoriteFolderRoot(g))
   }
-  // 列表展示
+  // 列表展示：扫描中只追加新键节点，其余情况整表重建
   if (!props.keyShowTree) {
-    return buildList(props.filterKeyList)
+    const keys = props.filterKeyList
+    if (props.loading && listCacheLen > 0 && keys.length > listCacheLen) {
+      listCacheNodes = listCacheNodes.concat(buildList(keys.slice(listCacheLen)))
+      listCacheLen = keys.length
+      return listCacheNodes
+    }
+    listCacheNodes = buildList(keys)
+    listCacheLen = keys.length
+    return listCacheNodes
   }
+  listCacheLen = 0
+  listCacheNodes = []
   // 树形展示
   const root = buildTree(props.filterKeyList, props.trimRoot)
   root.forEach(node => countLeaves(node))
