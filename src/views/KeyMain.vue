@@ -380,9 +380,15 @@ function restoreKeyShowAfterScan(): void {
   forceListForLargeKeys.value = false
 }
 
-function commitScanUi(): void {
+// 扫描中的平铺按扫到的顺序追加，避免每批全量排序；暂停或结束再排
+function shouldSortScanUi(immediate: boolean): boolean {
+  if (immediate || !loading.value) return true
+  return keyShowTree.value
+}
+
+function commitScanUi(sort = true): void {
   cancelScanUiFlush()
-  scanBuffer = sortBy(scanBuffer, ['key'])
+  if (sort) scanBuffer = sortBy(scanBuffer, ['key'])
   // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
   keyList.value = scanBuffer.slice()
   syncLargeKeyShow(scanBuffer.length)
@@ -393,15 +399,16 @@ function flushScanToUi(immediate = false): void {
   if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
     syncLargeKeyShow(scanBuffer.length)
   }
+  const sort = shouldSortScanUi(immediate)
   if (!immediate && scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
     if (scanUiFlushTimer != null) return
     scanUiFlushTimer = setTimeout(() => {
       scanUiFlushTimer = null
-      commitScanUi()
+      commitScanUi(shouldSortScanUi(false))
     }, SCAN_UI_FLUSH_MS)
     return
   }
-  commitScanUi()
+  commitScanUi(sort)
 }
 
 // 扫描键；restart=true 时中断进行中的扫描并重新开始。
