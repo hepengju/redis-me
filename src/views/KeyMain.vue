@@ -265,7 +265,7 @@ const scanToggleTip = computed(() =>
   loading.value ? t('keyMain.pauseScan') : t('keyMain.resumeScan'),
 )
 
-// SCAN COUNT、自动续扫阈值都取 settings.keyScanCount
+// 自动续扫阈值取 settings.keyScanCount；SCAN COUNT 默认同此，已加载满 1 万后可能临时抬高
 const SCAN_FETCH_COUNT = computed(() => meTauri.settings.keyScanCount as number)
 // 单机取 INFO dbN；集群按单 master 键数 × master 数估算
 const dbSize = computed(() => {
@@ -319,19 +319,18 @@ function pushScanKey(redisKey: RedisKey_Deserialize): boolean {
 // 扫完后恢复设置里的展示；暂停未完成时仍保持平铺，方便继续扫。
 const KEY_SHOW_LIST_THRESHOLD = 50_000
 const SCAN_UI_FLUSH_MS = 250
-// 强制平铺后若设置批次小于 1 万，本次浏览临时按 1 万扫，减少往返
-const SCAN_LIST_FETCH_COUNT = 10_000
+// 已加载达到 1 万后，若设置批次小于 1 万，本次浏览临时按 1 万扫。树形、平铺同一规则。
+const SCAN_COUNT_BOOST = 10_000
 const forceListForLargeKeys = ref(false)
 const keepTreeForLargeKeys = ref(false)
 let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
-// 切回树形、未达阈值、收藏模式都回到设置里的批次
-const scanFetchCount = computed(() => {
+// 按缓冲条数决定本批 COUNT；收藏模式仍用设置值
+function scanFetchCount(): number {
   const base = SCAN_FETCH_COUNT.value
-  if (!favoriteMode.value && forceListForLargeKeys.value && base < SCAN_LIST_FETCH_COUNT) {
-    return SCAN_LIST_FETCH_COUNT
-  }
+  if (favoriteMode.value || base >= SCAN_COUNT_BOOST) return base
+  if (scanBuffer.length >= SCAN_COUNT_BOOST) return SCAN_COUNT_BOOST
   return base
-})
+}
 
 function onScanAction() {
   hideSearchHistory()
@@ -475,7 +474,7 @@ async function scanKeyCore(): Promise<number> {
     type: keyType.value === 'ALL' ? '' : toRedisTypeName(keyType.value),
     cursor: cursor.value,
     exact: exact.value && !loadFolder.value,
-    count: scanFetchCount.value,
+    count: scanFetchCount(),
   }
 
   // 延迟一下，方便观察加载过程（不要删除，未来还是测试验证）
