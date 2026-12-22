@@ -318,12 +318,10 @@ function pushScanKey(redisKey: RedisKey_Deserialize): boolean {
 // 超阈值临时平铺：仅扫描期间生效，不写设置。keepTree 表示用户已手动切回树形。
 // 扫完后恢复设置里的展示；暂停未完成时仍保持平铺，方便继续扫。
 const KEY_SHOW_LIST_THRESHOLD = 50_000
-const SCAN_UI_FLUSH_MS = 250
 // 已加载达到 1 万后，若设置批次小于 1 万，本次浏览临时按 1 万扫。树形、平铺同一规则。
 const SCAN_COUNT_BOOST = 10_000
 const forceListForLargeKeys = ref(false)
 const keepTreeForLargeKeys = ref(false)
-let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
 // 按缓冲条数决定本批 COUNT；收藏模式仍用设置值
 function scanFetchCount(): number {
   const base = SCAN_FETCH_COUNT.value
@@ -346,14 +344,7 @@ function pauseScan() {
   scanPaused.value = true
 }
 
-function cancelScanUiFlush(): void {
-  if (scanUiFlushTimer == null) return
-  clearTimeout(scanUiFlushTimer)
-  scanUiFlushTimer = null
-}
-
 function resetLargeKeyShow(): void {
-  cancelScanUiFlush()
   forceListForLargeKeys.value = false
   keepTreeForLargeKeys.value = false
 }
@@ -387,7 +378,6 @@ function shouldSortScanUi(immediate: boolean): boolean {
 }
 
 function commitScanUi(sort = true): void {
-  cancelScanUiFlush()
   if (sort) {
     scanBuffer = sortBy(scanBuffer, ['key'])
     // 必须新数组引用：否则 KeyTree 的 prop 引用不变，树不会重建
@@ -404,16 +394,7 @@ function flushScanToUi(immediate = false): void {
   if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
     syncLargeKeyShow(scanBuffer.length)
   }
-  const sort = shouldSortScanUi(immediate)
-  if (!immediate && scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
-    if (scanUiFlushTimer != null) return
-    scanUiFlushTimer = setTimeout(() => {
-      scanUiFlushTimer = null
-      commitScanUi(shouldSortScanUi(false))
-    }, SCAN_UI_FLUSH_MS)
-    return
-  }
-  commitScanUi(sort)
+  commitScanUi(shouldSortScanUi(immediate))
 }
 
 // 扫描键；restart=true 时中断进行中的扫描并重新开始。
@@ -1106,7 +1087,6 @@ watch([keyList, currentFavorites, loading], () => {
 })
 syncTerminalKeyHints()
 onUnmounted(() => {
-  cancelScanUiFlush()
   setTerminalKeyHints([])
 })
 // #endregion
