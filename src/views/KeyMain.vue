@@ -132,7 +132,7 @@ function initReset(): void {
   exact.value = false
   keyword.value = ''
   resetLargeKeyShow()
-  scanBuffer = []
+  resetScanBuffer()
   keyList.value = []
   cursor.value = null
   resetSearchState()
@@ -248,13 +248,15 @@ const filterKeyList = computed(() => {
 // #region 键扫描
 // loading / 进度 / 加载更多：扫描与索引查询共用。
 // scanPaused：用户暂停后可继续。scanLoadAll：暂停前是加载更多还是加载全部。
-// scanBatchCount：本轮 SCAN 次数，只用于进度估算。
+// scanBatchCount：本轮 SCAN 次数，用于暂停按钮和进度兜底。
+// scanEstimateKeys：按每批实际 COUNT 累加；中途把 COUNT 提到 1 万后进度仍连续。
 // 前若干轮通常很快结束，满 SCAN_CONTROL_MIN_BATCHES 才显示暂停/继续。
 const loading = ref(false)
 const scanCancelled = ref(false)
 const scanPaused = ref(false)
 const scanLoadAll = ref(false)
 const scanBatchCount = ref(0)
+const scanEstimateKeys = ref(0)
 const SCAN_CONTROL_MIN_BATCHES = 10
 const showScanControl = computed(
   () => scanPaused.value || (loading.value && scanBatchCount.value >= SCAN_CONTROL_MIN_BATCHES),
@@ -263,7 +265,7 @@ const scanToggleTip = computed(() =>
   loading.value ? t('keyMain.pauseScan') : t('keyMain.resumeScan'),
 )
 
-// SCAN COUNT、自动续扫阈值、进度估算都取 settings.keyScanCount
+// SCAN COUNT、自动续扫阈值都取 settings.keyScanCount
 const SCAN_FETCH_COUNT = computed(() => meTauri.settings.keyScanCount as number)
 // 单机取 INFO dbN；集群按单 master 键数 × master 数估算
 const dbSize = computed(() => {
@@ -280,12 +282,12 @@ const scanProgress = computed(() => {
     if (searchTotal.value <= 0) return loading.value ? 0 : 100
     return Math.min(100, Math.round((searchOffset.value / searchTotal.value) * 100))
   }
-  return computeScanProgress(
-    scanBatchCount.value,
-    SCAN_FETCH_COUNT.value,
-    dbSize.value,
-    Boolean(cursor.value?.finished),
-  )
+  const finished = Boolean(cursor.value?.finished)
+  // 有库大小时按累计 COUNT 估算；中途改 COUNT 时不能再用「批次 × 当前 COUNT」
+  if (dbSize.value > 0) {
+    return computeScanProgress(scanEstimateKeys.value, 1, dbSize.value, finished)
+  }
+  return computeScanProgress(scanBatchCount.value, SCAN_FETCH_COUNT.value, 0, finished)
 })
 
 const cursor = ref<ScanCursor | null>(null)
@@ -295,16 +297,41 @@ const showLoadMoreButtons = computed(() => {
   return cursor.value != null && !cursor.value.finished
 })
 
-// scanBuffer 边扫边攒；flush 后排序写入 keyList
+// scanBuffer 边扫边攒；scanSeen 跟着缓冲走，避免每批按已有键重建去重 Set
 let scanBuffer: RedisKey_Deserialize[] = []
+let scanSeen = new Set<string>()
 const keyList = shallowRef<RedisKey_Deserialize[]>([])
 
-// 超阈值临时平铺：forceList 不写设置；keepTree 表示用户已手动切回树形
-const KEY_SHOW_LIST_THRESHOLD = 100_000
+function resetScanBuffer(): void {
+  scanBuffer = []
+  scanSeen = new Set()
+}
+
+function pushScanKey(redisKey: RedisKey_Deserialize): boolean {
+  const id = redisKeyId(redisKey)
+  if (scanSeen.has(id)) return false
+  scanSeen.add(id)
+  scanBuffer.push(redisKey)
+  return true
+}
+
+// 超阈值临时平铺：仅扫描期间生效，不写设置。keepTree 表示用户已手动切回树形。
+// 扫完后恢复设置里的展示；暂停未完成时仍保持平铺，方便继续扫。
+const KEY_SHOW_LIST_THRESHOLD = 50_000
 const SCAN_UI_FLUSH_MS = 250
+// 强制平铺后若设置批次小于 1 万，本次浏览临时按 1 万扫，减少往返
+const SCAN_LIST_FETCH_COUNT = 10_000
 const forceListForLargeKeys = ref(false)
 const keepTreeForLargeKeys = ref(false)
 let scanUiFlushTimer: ReturnType<typeof setTimeout> | null = null
+// 切回树形、未达阈值、收藏模式都回到设置里的批次
+const scanFetchCount = computed(() => {
+  const base = SCAN_FETCH_COUNT.value
+  if (!favoriteMode.value && forceListForLargeKeys.value && base < SCAN_LIST_FETCH_COUNT) {
+    return SCAN_LIST_FETCH_COUNT
+  }
+  return base
+})
 
 function onScanAction() {
   hideSearchHistory()
@@ -339,11 +366,19 @@ function syncLargeKeyShow(count: number): void {
     keepTreeForLargeKeys.value = false
     return
   }
+  // 扫完后的增删改不再次强制平铺，避免刚恢复的树形又被切走
+  if (!loading.value && !scanPaused.value) return
   if (keepTreeForLargeKeys.value) return
   if (meTauri.settings.keyShow !== 'tree') return
   if (forceListForLargeKeys.value) return
   forceListForLargeKeys.value = true
   meOk(t('keyMain.autoListView', { count: KEY_SHOW_LIST_THRESHOLD }))
+}
+
+// 扫描正常结束：临时平铺恢复为设置中的树形/平铺
+function restoreKeyShowAfterScan(): void {
+  if (!forceListForLargeKeys.value) return
+  forceListForLargeKeys.value = false
 }
 
 function commitScanUi(): void {
@@ -393,9 +428,9 @@ async function scanKey(
       addSearchHistory(keyword.value)
       cursor.value = null
       scanBatchCount.value = 0
-      cancelScanUiFlush()
-      keepTreeForLargeKeys.value = false
-      scanBuffer = []
+      scanEstimateKeys.value = 0
+      resetLargeKeyShow()
+      resetScanBuffer()
       // 整表重扫时丢掉内存和 TTL 缓存，可见行会按新列表再查
       clearKeyMemoryCacheForConn(share.conn.id)
       clearKeyTtlCacheForConn(share.conn.id)
@@ -415,8 +450,11 @@ async function scanKey(
     }
   } finally {
     flushScanToUi(true)
+    if (cursor.value?.finished) {
+      scanPaused.value = false
+      restoreKeyShowAfterScan()
+    }
     loading.value = false
-    if (cursor.value?.finished) scanPaused.value = false
   }
 }
 
@@ -437,7 +475,7 @@ async function scanKeyCore(): Promise<number> {
     type: keyType.value === 'ALL' ? '' : toRedisTypeName(keyType.value),
     cursor: cursor.value,
     exact: exact.value && !loadFolder.value,
-    count: SCAN_FETCH_COUNT.value,
+    count: scanFetchCount.value,
   }
 
   // 延迟一下，方便观察加载过程（不要删除，未来还是测试验证）
@@ -446,16 +484,11 @@ async function scanKeyCore(): Promise<number> {
   const data = await meCommands.scan(share.conn!.id, params)
   cursor.value = data.cursor
   scanBatchCount.value++
+  scanEstimateKeys.value += params.count
 
   // Redis SCAN 保证「全程存在的键至少出现一次」，但不保证不重复（rehash 等场景会跨 cursor 重复）。
   // 新搜索由 scanKey 已清空缓冲；续扫按 redisKeyId 去重后再排序上屏（与收藏目录 mergeScanKeys 一致）。
-  const seen = new Set(scanBuffer.map(redisKeyId))
-  for (const k of data.keyList) {
-    const id = redisKeyId(k)
-    if (seen.has(id)) continue
-    seen.add(id)
-    scanBuffer.push(k)
-  }
+  for (const k of data.keyList) pushScanKey(k)
   flushScanToUi()
 
   return data.keyList.length
@@ -599,7 +632,7 @@ function clearSearchHits(): void {
   searchTotal.value = 0
   searchOffset.value = 0
   resetLargeKeyShow()
-  scanBuffer = []
+  resetScanBuffer()
   keyList.value = []
 }
 
@@ -622,6 +655,7 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     ftQueryHistory.value = rememberFtQuery(ftQueryHistory.value, keyword.value)
     scanPaused.value = false
     scanBatchCount.value = 0
+    scanEstimateKeys.value = 0
     keepTreeForLargeKeys.value = false
     clearSearchHits()
     clearKeyMemoryCacheForConn(share.conn.id)
@@ -632,8 +666,11 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     else await searchKeysPage()
   } finally {
     flushScanToUi(true)
+    if (searchOffset.value >= searchTotal.value) {
+      scanPaused.value = false
+      restoreKeyShowAfterScan()
+    }
     loading.value = false
-    if (searchOffset.value >= searchTotal.value) scanPaused.value = false
   }
 }
 
@@ -649,14 +686,7 @@ async function searchKeysPage(): Promise<void> {
     vectorFields: [],
   })
   searchTotal.value = res.total
-  const seen = new Set(scanBuffer.map(redisKeyId))
-  for (const hit of res.hits) {
-    const redisKey = { key: hit.key, bytes: '' }
-    const id = redisKeyId(redisKey)
-    if (seen.has(id)) continue
-    seen.add(id)
-    scanBuffer.push(redisKey)
-  }
+  for (const hit of res.hits) pushScanKey({ key: hit.key, bytes: '' })
   // 空页说明没有更多，把 offset 推到 total，避免加载全部时空转
   searchOffset.value = res.hits.length === 0 ? res.total : searchOffset.value + res.hits.length
   scanBatchCount.value++
@@ -821,7 +851,7 @@ function editDbName(db: number): void {
 // #endregion
 
 // #region 键展示
-// 主列表超阈值时临时平铺；收藏区键少，仍跟设置走
+// 主列表扫描超阈值时临时平铺，扫完后恢复；收藏区键少，仍跟设置走
 const keyShowTree = computed(() => {
   if (!favoriteMode.value && forceListForLargeKeys.value) return false
   return meTauri.settings.keyShow === 'tree'
@@ -1050,17 +1080,18 @@ function onKeysPanelContextFolder(command: string, folder: string): void {
   contextFolder(command, folder)
 }
 
-// 同步左侧 SCAN + 收藏键供终端键名补全
-watch(
-  [keyList, currentFavorites],
-  () => {
-    setTerminalKeyHints(
-      keyList.value.map(k => k.key),
-      currentFavorites.value.map(k => k.key),
-    )
-  },
-  { immediate: true },
-)
+// 同步左侧 SCAN + 收藏键供终端键名补全。扫描中不上屏每一批，结束或暂停后再收一次。
+function syncTerminalKeyHints(): void {
+  setTerminalKeyHints(
+    keyList.value.map(k => k.key),
+    currentFavorites.value.map(k => k.key),
+  )
+}
+watch([keyList, currentFavorites, loading], () => {
+  if (loading.value) return
+  syncTerminalKeyHints()
+})
+syncTerminalKeyHints()
 onUnmounted(() => {
   cancelScanUiFlush()
   setTerminalKeyHints([])
@@ -1403,7 +1434,7 @@ function scrollKeyToTrees(redisKey: RedisKey_Deserialize): void {
 }
 
 function addKeyOk(redisKey: RedisKey_Deserialize): void {
-  scanBuffer.push(redisKey)
+  pushScanKey(redisKey)
   flushScanToUi(true)
   chooseKey(redisKey)
   nextTick(() => {
@@ -1414,6 +1445,7 @@ function addKeyOk(redisKey: RedisKey_Deserialize): void {
 
 function deleteKey(redisKey: RedisKey_Deserialize): void {
   scanBuffer = scanBuffer.filter(rk => !sameRedisKey(rk, redisKey))
+  scanSeen.delete(redisKeyId(redisKey))
   flushScanToUi(true)
   share.redisKey = null
   favFolderPanelRef.value?.applyKeyDelete(redisKey)
@@ -1434,6 +1466,7 @@ function renameKey(payload: { oldKey: RedisKey_Deserialize; newKey: RedisKey_Des
       rk.bytes = newKey.bytes
     }
   }
+  scanSeen = new Set(scanBuffer.map(redisKeyId))
   flushScanToUi(true)
 
   if (share.conn) {
