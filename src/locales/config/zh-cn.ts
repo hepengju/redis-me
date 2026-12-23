@@ -65,7 +65,7 @@ export const zhConfigTip = {
   'stop-writes-on-bgsave-error':
     'RDB 快照启用时，若后台保存失败是否停止接受写入，默认 yes，确保数据持久化正常',
   rdbcompression:
-    '是否使用 LZF 压缩 RDB 文件中的字符串对象，默认 yes，禁用可节省 CPU 但增大文件体积',
+    'RDB 压缩：yes/lzf 按字符串做 LZF 压缩（默认 yes）。Valkey 9.2 起还可选 lz4 或 zstd 做整文件流式压缩。禁用可节省 CPU 但增大文件体积',
   rdbchecksum:
     '是否在 RDB 文件末尾添加 CRC64 校验和，默认 yes，禁用可提升读写性能但降低文件完整性校验能力',
   'sanitize-dump-payload':
@@ -416,4 +416,56 @@ export const zhConfigTip = {
     'RDB 加载时模板转换的字段数上限；0 表示无上限（且与最小值同为 0 时禁用），默认 0',
   'hash-rdb-load-template-disassembly-threshold':
     'RDB 加载后若某模板被引用的键数少于此值则拆回普通哈希；0 禁用拆解，默认 0',
+  // Redis 8.12 新增
+  'bitmap-default-roaring':
+    '新建位图时使用 Roaring 编码以降低内存并加快运算；默认关闭。已有字符串位图在转换前保持不变',
+  'off-cpu-tracking':
+    '每次事件循环唤醒时采样主线程 CPU，供 SLOWLOG GET 报告离 CPU 时间；默认 yes。设为 no 可跳过少量采样开销',
+  'stream-stats':
+    '开启 INFO streams 直方图（每流消费者组数、PEL 长度、每组消费者数）；默认 no，可运行时修改。开启时不会重扫已有键',
+  'tls-groups': 'TLS 命名组/密钥交换偏好列表（OpenSSL groups 语法）；空表示使用库默认值',
+  // Valkey 9.1 新增
+  'hash-seed':
+    '固定哈希表种子，使 SCAN 顺序在重启和故障转移后保持一致；空表示随机种子。仅启动时生效，最长 256 字符',
+  'tls-auto-reload-interval': '后台检查并重载 TLS 证书/密钥的间隔秒数；0 关闭自动重载，默认 0',
+  // Valkey 9.2 新增
+  'cluster-config-save-behavior':
+    '集群 nodes 文件保存方式：sync（默认，主线程）或 best-effort（后台线程；之后重启可能读到旧文件）',
+  'forkless-infrastructure-enabled':
+    '启用无 fork 保存/全量同步所需的每键元数据；默认 no，仅启动时生效。单独打开不会改变保存方式',
+  'forkless-policy':
+    '后台保存/全量同步方式：require-fork（默认）始终 fork；prefer-forkless 尽量无 fork，不行再回退 fork。prefer-forkless 要求 forkless-infrastructure-enabled 为 yes',
+  'hotkeys-sampling-percentage':
+    '热点键检测开启后的访问采样百分比（1-100）；默认 1。100 表示每次访问都采样',
+  'hotkeys-top-k': '跟踪的热点键数量；0 关闭热点检测（默认）。任意正数即启用 HOTKEYS',
+  'hotkeys-window-seconds': '热点键统计窗口秒数；HOTKEYS GET 返回上一完整窗口，默认 1',
+  'maxclients-reserved':
+    '为 priority-subnets 客户端预留的连接名额；普通客户端上限为 maxclients 减去该值，默认 0',
+  'maxmemory-scripts':
+    '缓存 EVAL 脚本的内存上限；0 表示不限制。可写容量或相对 maxmemory 的百分比，默认 0',
+  'priority-preemptive-poll-interval-us':
+    '轮询高优先级事件（集群心跳、复制、槽迁移）的最大间隔微秒，默认 2000',
+  'priority-subnets': '视为优先管理连接的 CIDR 列表；空表示不预留连接名额',
+  'repl-throttling-enabled': '副本落后时限制客户端写入，避免断连和全量重同步；默认 no',
+  'tls-alt-cert-file': '备用服务器证书（例如后量子证书旁再挂 RSA）；空表示不启用备用证书',
+  'tls-alt-key-file': 'tls-alt-cert-file 对应的私钥；未使用备用证书时为空',
+  'tls-alt-key-file-pass': 'tls-alt-key-file 若加密则填写口令',
+  // CONFIG GET 实测补齐：Redis 8.12 / Valkey 9.2
+  'cluster-bus-port-protected-mode':
+    '集群总线未用 tls-cluster 认证时拒绝启动集群节点，除非设为 no。非集群模式无效。默认 yes',
+  'io-threads-client-types':
+    '允许使用 I/O 线程的连接类型：normal、replica、master、replication、对应压缩类型，或 all。本身不创建线程，需 io-threads 大于 1。默认 all',
+  'repl-compression':
+    '复制压缩。Redis：zstd 级别 0-22，0 关闭（默认），且需 io-threads 大于 1。Valkey 9.2：no（默认）、yes/lz4 或 zstd',
+  'repl-compression-max-latency':
+    '压缩复制数据刷到套接字前的最长缓冲毫秒数。仅 Redis，默认 100；repl-compression 开启时生效',
+  'cluster-replica-priority':
+    'Valkey 集群故障转移在复制偏移相同时的决胜优先级。值越小越优先，0 为最高（默认）。与 replica-priority 不同，0 仍可晋升',
+  'search-min-maintenance-workers':
+    '后台索引维护（如向量图修复）的最少工作线程；search-workers 为 0 时也保留。0 表示改在主线程执行。默认 1',
+  'search-optimize-partial-update':
+    'VECTOR 或 GEOSHAPE 值未变时，把已有索引项挪到新文档 id，而不是先删再加。默认 yes',
+  'search-internal-resp-schema': '搜索模块响应结构的内部开关。默认 no',
+  'search-_disk-async-read-pool-size': '磁盘索引异步读线程池大小（内部）。默认 16',
+  'search-_disk-async-read-queue-factor': '磁盘索引异步读队列深度系数（内部）。默认 1',
 } as const

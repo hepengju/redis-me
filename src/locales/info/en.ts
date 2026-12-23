@@ -19,6 +19,13 @@ export const enInfoTip = {
   module:
     'One-line summary of a loaded module (name, version, etc.); multiple lines may repeat this key',
   keyspace: 'Database related statistics',
+  keysizes: 'Per-type key size histograms for each database',
+  streams:
+    'Per-database histograms of stream consumer groups, pending entries, and consumers. Added in Redis 8.12; histogram lines appear only while stream-stats is enabled',
+  tls: 'TLS certificate serials and expiry. Added in Valkey 9.1',
+  scriptingengines: 'Loaded scripting engines and their memory use. Added in Valkey 9.1',
+  throttling: 'Client command throttling statistics. Added in Valkey 9.2',
+  cluster_info: 'Whole-cluster CLUSTER INFO fields exposed through INFO. Added in Valkey 9.1',
   errorstats: 'Redis error statistics',
   redis_version: 'Version of the Redis server',
   redis_git_sha1: 'Git SHA1',
@@ -51,6 +58,8 @@ export const enInfoTip = {
   shutdown_in_milliseconds:
     'The maximum time remaining for replicas to catch up the replication before completing the shutdown sequence. This field is only present during shutdown',
   connected_clients: 'Number of client connections (excluding connections from replicas)',
+  connected_priority_clients:
+    'Number of connected clients whose source address matches priority-subnets. Added in Valkey 9.2',
   cluster_connections: "An approximation of the number of sockets used by the cluster's bus",
   maxclients:
     'The value of the maxclients configuration directive. This is the upper limit for the sum of connected_clients, connected_slaves and cluster_connections',
@@ -156,7 +165,9 @@ export const enInfoTip = {
   mem_aof_buffer: 'Transient memory used for AOF and AOF rewrite buffers',
   mem_replication_backlog: 'Memory used by replication backlog',
   mem_total_replication_buffers:
-    'Total memory consumed for replication buffers - Added in Redis 7.0',
+    'Total memory consumed for replication buffers - Added in Redis 7.0. Starting with Valkey 9.1 it also includes mem_replicas_repl_buffer',
+  mem_replicas_repl_buffer:
+    'Memory used by the replica-side replication buffer during dual-channel replication. Added in Valkey 9.1',
   mem_replica_full_sync_buffer:
     'Memory for the replica-side buffer while receiving full sync (RDB/stream)',
   mem_allocator: 'Memory allocator, chosen at compile time',
@@ -183,6 +194,12 @@ export const enInfoTip = {
   rdb_last_bgsave_status: 'Status of the last RDB save operation',
   rdb_last_bgsave_time_sec: 'Duration of the last RDB save operation in seconds',
   rdb_current_bgsave_time_sec: 'Duration of the on-going RDB save operation if any',
+  rdb_current_bgsave_type:
+    'Method of the on-going RDB save or diskless full sync: fork, forkless, or none. Added in Valkey 9.2',
+  rdb_last_bgsave_type:
+    'Method of the last completed RDB save: fork, forkless, or none if none has completed since startup. Added in Valkey 9.2',
+  forkless_estimated_seconds_remaining:
+    'Estimated seconds until the on-going forkless save or full sync completes, or -1 if none is in progress. Added in Valkey 9.2',
   rdb_last_cow_size: 'The size in bytes of copy-on-write memory during the last RDB save operation',
   rdb_last_load_keys_expired:
     'Number of volatile keys deleted during the last RDB loading. Added in Redis 7.0',
@@ -246,6 +263,8 @@ export const enInfoTip = {
   instantaneous_other_packets_input:
     'Instantaneous inbound packet rate (packets/s) for other paths',
   rejected_connections: 'Number of connections rejected because of maxclients limit',
+  rejected_priority_connections:
+    'Connections from priority-subnets rejected because of the maxclients limit; also counted in rejected_connections. Added in Valkey 9.2',
   sync_full: 'The number of full resyncs with replicas',
   sync_partial_ok: 'The number of accepted partial resync requests',
   sync_partial_err: 'The number of denied partial resync requests',
@@ -259,6 +278,7 @@ export const enInfoTip = {
   expired_time_cap_reached_count: 'The count of times that active expiry cycles have stopped early',
   expire_cycle_cpu_milliseconds: 'The cumulative amount of time spent on active expiry cycles',
   evicted_keys: 'Number of evicted keys due to maxmemory limit',
+  blessed_keys: 'Number of keys currently protected from eviction. See BLESS. Added in Redis 8.12',
   evicted_clients: 'Number of evicted clients due to maxmemory-clients limit. Added in Redis 7.0',
   evicted_scripts:
     'Number of evicted EVAL scripts due to LRU policy, see EVAL for more details. Added in Redis 7.4',
@@ -364,7 +384,10 @@ export const enInfoTip = {
   repl_backlog_histlen: 'Size in bytes of the data in the replication backlog buffer',
   master_host: 'Host or IP address of the master',
   master_port: 'Master listening TCP port',
-  master_link_status: 'Status of the link (up/down)',
+  master_link_status:
+    'Status of the link (up/down). Valkey 9.1 also reports rdb_transmitted when the dual-channel RDB transfer is done but the main connection is not yet up',
+  last_successful_sync_duration_ms:
+    'Duration of the last successful full sync in milliseconds, or -1 if none has completed. Added in Valkey 9.2',
   master_last_io_seconds_ago: 'Number of seconds since the last interaction with master',
   master_sync_in_progress:
     '1 while this replica is receiving the full-sync RDB. 0 during incremental replication and partial resync',
@@ -413,6 +436,10 @@ export const enInfoTip = {
     'System CPU consumed by the Redis server main thread. Cumulative seconds since start, not a percentage',
   used_cpu_user_main_thread:
     'User CPU consumed by the Redis server main thread. Cumulative seconds since start, not a percentage',
+  used_active_time_main_thread:
+    'Clock time the main thread spent doing actual work, excluding idle waits. A better spare-capacity signal than CPU time when I/O threads busy-wait. Added in Valkey 9.1',
+  used_active_time_io_thread_1:
+    'Clock time I/O thread N spent doing actual work, excluding idle waits. Added in Valkey 9.1',
   cmdstat_XXX:
     'Per-command totals: calls reached execution, usec is total CPU microseconds, usec_per_call is the average, rejected_calls were rejected before execution, failed_calls failed during execution. Slowlog hits may also include slowlog_count, slowlog_time_ms_sum, and slowlog_time_ms_max (Redis 8.8)',
   latency_percentiles_usec_XXX:
@@ -435,7 +462,77 @@ export const enInfoTip = {
   db0_distrib_sets_items: 'db0 set cardinality histogram',
   db0_distrib_zsets_items: 'db0 sorted-set member-count histogram',
   db0_distrib_hashes_items: 'db0 hash field-count histogram',
+  db0_distrib_streams_items: 'db0 stream entry-count histogram. Added in Redis 8.12',
+  db0_distrib_streams_sizes:
+    'db0 stream key memory-size histogram; requires key-memory-histograms. Added in Redis 8.12',
+  db0_stream_distrib_streams_cgroups:
+    'db0 histogram of consumer groups per stream; bin 0 counts streams with no groups. Added in Redis 8.12',
+  db0_stream_distrib_cgroups_pel:
+    'db0 histogram of pending entries per consumer group. Added in Redis 8.12',
+  db0_stream_distrib_cgroups_consumers:
+    'db0 histogram of consumers per consumer group. Added in Redis 8.12',
   db0: 'Logical DB 0 summary: keys, expires, avg_ttl, subexpiry (same shape as dbN)',
+  tls_server_cert_serial: 'Serial number of the server TLS certificate. Added in Valkey 9.1',
+  tls_server_cert_expires_in_seconds:
+    'Seconds until the server TLS certificate expires. Added in Valkey 9.1',
+  tls_server_alt_cert_serial:
+    'Serial number of the alternate server TLS certificate. Added in Valkey 9.2',
+  tls_server_alt_cert_expires_in_seconds:
+    'Seconds until the alternate server TLS certificate expires. Added in Valkey 9.2',
+  tls_client_cert_serial: 'Serial number of the client TLS certificate. Added in Valkey 9.1',
+  tls_client_cert_expires_in_seconds:
+    'Seconds until the client TLS certificate expires. Added in Valkey 9.1',
+  tls_ca_cert_serial: 'Serial number of the CA TLS certificate. Added in Valkey 9.1',
+  tls_ca_cert_expires_in_seconds:
+    'Seconds until the CA TLS certificate expires. Added in Valkey 9.1',
+  engines_count: 'Number of registered scripting engines. Added in Valkey 9.1',
+  engines_total_used_memory: 'Total memory used by all scripting engines. Added in Valkey 9.1',
+  engines_total_memory_overhead:
+    'Total memory overhead of all scripting engines. Added in Valkey 9.1',
+  engine_0:
+    'One scripting engine summary: name, module, abi_version, used_memory, memory_overhead. Added in Valkey 9.1',
+  total_throttled_commands:
+    'Commands deferred across all throttlers since startup. Added in Valkey 9.2',
+  repl_throttle_rate:
+    'Current replication throttle rate in operations per second; -1 when inactive. Added in Valkey 9.2',
+  repl_throttle_activation_events:
+    'Times the replication throttler has been activated since startup. Added in Valkey 9.2',
+  repl_throttle_below_guardrail_secs:
+    'Seconds the throttle rate has stayed continuously below the minimum-rate guardrail. Added in Valkey 9.2',
+  repl_throttle_total_commands:
+    'Commands deferred by the replication throttler since startup. Added in Valkey 9.2',
+  cluster_state:
+    'ok if the node can serve queries; fail if a slot is unbound, failed, or a majority of primaries is unreachable',
+  cluster_slots_assigned: 'Number of slots associated with some node; should be 16384',
+  cluster_slots_ok: 'Slots mapped to a node that is not FAIL or PFAIL',
+  cluster_slots_pfail: 'Slots mapped to a node in PFAIL',
+  cluster_slots_fail: 'Slots mapped to a node in FAIL',
+  cluster_known_nodes: 'Known cluster nodes, including HANDSHAKE',
+  cluster_size: 'Primary nodes that serve at least one slot',
+  cluster_current_epoch: 'Local current epoch used during failovers',
+  cluster_my_epoch: 'Config epoch of this node',
+  cluster_config_save_status: 'Result of the last nodes.conf save: ok or err. Added in Valkey 9.2',
+  cluster_config_last_save_time:
+    'Unix time of the last successful nodes.conf save. Added in Valkey 9.2',
+  eventloop_priority_cycles: 'Total high-priority event-loop cycles. Added in Valkey 9.2',
+  eventloop_priority_duration_sum:
+    'Total microseconds spent processing high-priority events. Added in Valkey 9.2',
+  eventloop_priority_duration_cmd_sum:
+    'Total microseconds spent executing commands from high-priority connections. Added in Valkey 9.2',
+  eventloop_priority_duration_max:
+    'Max microseconds spent in a single high-priority event-loop cycle. Added in Valkey 9.2',
+  eventloop_priority_cmd_per_cycle_max:
+    'Max commands from high-priority connections processed in one high-priority cycle. Added in Valkey 9.2',
+  forkless_fallbacks_module:
+    'Times a save or full sync used fork() because a loaded module does not support forkless operations. Added in Valkey 9.2',
+  forkless_fallbacks_slot_import:
+    'Times a save or full sync used fork() because a slot import was in progress. Added in Valkey 9.2',
+  forkless_fallbacks_exclude_data:
+    'Times a full sync used fork() because an RDB without keyspace data was requested. Added in Valkey 9.2',
+  forkless_fallbacks_missing_inband_repl:
+    'Times a full sync used fork() because the replica does not support forkless full sync. Added in Valkey 9.2',
+  forkless_fallbacks_compression:
+    'Times a full sync used fork() because replication compression was negotiated. Added in Valkey 9.2',
   search_gc_bytes_collected:
     "The total amount of memory freed by the garbage collectors from indexes in the shard's memory in bytes",
   search_bytes_collected:

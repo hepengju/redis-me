@@ -82,7 +82,7 @@ pub enum AppError {
     FieldOperationNotSupported {
         mode: String,
     },
-    /// Hash 字段过期（HTTL/HEXPIRE/HPERSIST）需 Redis/Valkey >= 7.4
+    /// Hash 字段过期（HTTL/HEXPIRE/HPERSIST）需 Redis >= 7.4 或 Valkey >= 9.0
     HttlNotSupported,
     FieldScanNotSupported {
         value_type: String,

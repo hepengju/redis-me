@@ -93,7 +93,7 @@ export const enConfigTip = {
   'stop-writes-on-bgsave-error':
     'Whether to stop accepting writes if background saving fails when RDB snapshots are enabled, default yes, ensuring normal data persistence',
   rdbcompression:
-    'Whether to compress string objects in RDB files using LZF, default yes, disabling can save CPU but increase file size',
+    'RDB compression: yes/lzf compresses strings with LZF (default yes). Valkey 9.2 also accepts lz4 or zstd for whole-file streaming compression. Disabling saves CPU but increases file size',
   rdbchecksum:
     'Whether to add a CRC64 checksum at the end of the RDB file, default yes, disabling can improve read and write performance but reduce file integrity check capability',
   'sanitize-dump-payload':
@@ -525,4 +525,67 @@ export const enConfigTip = {
     'Max field count for RDB-load template conversion; 0 means no max (and with min 0 disables), default 0',
   'hash-rdb-load-template-disassembly-threshold':
     'After RDB load, break templates used by fewer keys than this back into plain hashes; 0 disables, default 0',
+  // Redis 8.12
+  'bitmap-default-roaring':
+    'Create new bitmaps as Roaring bitmaps for lower memory and faster ops; disabled by default. Existing string bitmaps are unchanged until converted',
+  'off-cpu-tracking':
+    'Sample main-thread CPU each event-loop wakeup so SLOWLOG GET can report off-CPU time; default yes. Set no to skip the small sampling cost',
+  'stream-stats':
+    'Enable INFO streams histograms (consumer groups per stream, PEL size, consumers per group); default no, runtime-settable. Enabling does not rescan existing keys',
+  'tls-groups':
+    'TLS named groups / key-exchange preference list (OpenSSL groups syntax); empty uses the library default',
+  // Valkey 9.1
+  'hash-seed':
+    'Fixed hashtable hash seed so SCAN order stays consistent across restarts and failovers; empty uses a random seed. Startup-only, max 256 characters',
+  'tls-auto-reload-interval':
+    'Seconds between background TLS certificate/key reload checks; 0 disables automatic reload, default 0',
+  // Valkey 9.2
+  'cluster-config-save-behavior':
+    'How the cluster nodes file is saved: sync (default, main thread) or best-effort (background thread; a later restart may load a stale file)',
+  'forkless-infrastructure-enabled':
+    'Enable per-key metadata required for forkless save/full sync; default no, startup-only. Does not by itself change how saves run',
+  'forkless-policy':
+    'Background save/full-sync method: require-fork (default) always forks; prefer-forkless uses forkless when possible and falls back to fork. prefer-forkless requires forkless-infrastructure-enabled yes',
+  'hotkeys-sampling-percentage':
+    'Percent of key accesses sampled while hot-key detection is on (1-100); default 1. 100 samples every access',
+  'hotkeys-top-k':
+    'Number of hottest keys to track; 0 disables hot-key detection (default). Any positive value enables HOTKEYS',
+  'hotkeys-window-seconds':
+    'Hot-key reporting window length in seconds; HOTKEYS GET returns the last completed window, default 1',
+  'maxclients-reserved':
+    'Connection slots reserved for clients from priority-subnets; normal clients are capped at maxclients minus this value, default 0',
+  'maxmemory-scripts':
+    'Memory cap for cached EVAL scripts; 0 means unlimited. Accepts a size or a percent of maxmemory, default 0',
+  'priority-preemptive-poll-interval-us':
+    'Max microseconds between polls of high-priority events (cluster heartbeats, replication, slot migration), default 2000',
+  'priority-subnets':
+    'CIDR list whose clients are treated as prioritized administrative connections; empty disables reserved slots',
+  'repl-throttling-enabled':
+    'Throttle client writes when a replica falls behind, to avoid disconnects and full resyncs; default no',
+  'tls-alt-cert-file':
+    'Secondary server certificate (e.g. RSA alongside a post-quantum cert); empty disables the alternate cert',
+  'tls-alt-key-file':
+    'Private key for tls-alt-cert-file; empty when no alternate certificate is used',
+  'tls-alt-key-file-pass': 'Passphrase for tls-alt-key-file if the key is encrypted',
+  // CONFIG GET 实测补齐：Redis 8.12 / Valkey 9.2
+  'cluster-bus-port-protected-mode':
+    'Refuse to start a cluster node unless the cluster bus is authenticated with tls-cluster, or this is set to no. No effect outside cluster mode. Default yes',
+  'io-threads-client-types':
+    'Which connection types may use I/O threads: normal, replica, master, replication, the compressed variants, or all. Does not create threads; io-threads must be greater than 1. Default all',
+  'repl-compression':
+    'Replication compression. Redis: zstd level 0-22, 0 disables (default) and requires io-threads > 1. Valkey 9.2: no (default), yes or lz4, or zstd',
+  'repl-compression-max-latency':
+    'Milliseconds to buffer compressed replication data before flushing to the socket. Redis only, default 100; used when repl-compression is enabled',
+  'cluster-replica-priority':
+    'Valkey cluster failover tie-break when replication offsets match. Smaller is preferred; 0 is the highest priority (default). Unlike replica-priority, 0 can still be promoted',
+  'search-min-maintenance-workers':
+    'Minimum worker threads for background index maintenance such as vector graph repair, even when search-workers is 0. 0 runs that work on the main thread. Default 1',
+  'search-optimize-partial-update':
+    'When a VECTOR or GEOSHAPE value is unchanged, move the existing index entry to the new document id instead of deleting and re-adding it. Default yes',
+  'search-internal-resp-schema':
+    'Internal switch for the search module response schema. Default no',
+  'search-_disk-async-read-pool-size':
+    'Thread pool size for asynchronous disk-index reads (internal). Default 16',
+  'search-_disk-async-read-queue-factor':
+    'Queue depth factor for asynchronous disk-index reads (internal). Default 1',
 } as const

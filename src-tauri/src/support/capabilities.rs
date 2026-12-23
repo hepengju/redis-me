@@ -109,8 +109,12 @@ fn detect_capabilities(version: &str, is_valkey: bool, is_cluster: bool) -> Serv
         acl_dryrun_supported: major >= 7,
         // ACL selectors 自 Redis/Valkey 7.2 起支持
         acl_selector_supported: major > 7 || (major == 7 && minor >= 2),
-        // Hash 字段级 TTL 自 Redis/Valkey 7.4 起支持
-        httl_supported: major > 7 || (major == 7 && minor >= 4),
+        // Hash 字段级 TTL：Redis 7.4 起；Valkey 到 9.0 才有，8.x 没有 HTTL/HEXPIRE
+        httl_supported: if is_valkey {
+            major >= 9
+        } else {
+            major > 7 || (major == 7 && minor >= 4)
+        },
         // Valkey 9+ 集群模式编号数据库（Redis OSS 集群不支持）
         cluster_db_supported: is_cluster && is_valkey && major >= 9,
         // 是否装了 RedisSearch 要发命令看，不能从版本号推断
@@ -189,8 +193,13 @@ mod tests {
         assert!(caps.httl_supported);
         assert!(!caps.cluster_db_supported);
 
+        let caps = detect_capabilities("8.1.13", true, false);
+        assert!(caps.is_valkey);
+        assert!(!caps.httl_supported);
+
         let caps = detect_capabilities("9.0.0", true, true);
         assert!(caps.is_valkey);
+        assert!(caps.httl_supported);
         assert!(caps.cluster_db_supported);
         assert!(caps.info_supported);
 

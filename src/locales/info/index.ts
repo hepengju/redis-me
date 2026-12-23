@@ -26,5 +26,10 @@ export function lookupInfoTip(map: Record<string, string | undefined>, key: stri
   if (/^io_thread_\d+$/.test(key)) return map.io_thread_0 ?? ''
   if (/^listener\d+$/.test(key)) return map.listener0 ?? ''
   if (/^db\d+$/.test(key)) return map.dbXXX ?? ''
+  // db1 等编号库的直方图键回落到 db0 模板
+  const dbHist = key.match(/^db\d+_(distrib_.+|stream_distrib_.+)$/)
+  if (dbHist) return map[`db0_${dbHist[1]}`] ?? ''
+  if (/^used_active_time_io_thread_\d+$/.test(key)) return map.used_active_time_io_thread_1 ?? ''
+  if (/^engine_\d+$/.test(key)) return map.engine_0 ?? ''
   return ''
 }

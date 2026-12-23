@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import type { MeColumn, MeFilterValue } from '@/components/me-table/column'
 import { commandHelp, type CommandHelpRow } from '@/locales/cmd'
 import { isZh } from '@/utils/app/util'
-import { sortVersionsDesc } from '@/utils/redis/redis-version'
+import { formatCommandSince, sortCommandSinceDesc } from '@/utils/redis/redis-version'
 // #endregion
 
 // #region 核心状态
@@ -33,10 +33,10 @@ const sinceFilter = ref<MeFilterValue[]>([])
 const readonlyFilter = ref<MeFilterValue[]>([])
 
 const groupList = computed(() => new Set(commandHelp.value.map(row => row.group)))
-// 版本筛选项按语义版本降序（与运行配置参考列表共用 redis-version）
+// 版本筛选项：展示带产品名，取值仍用裸 since；顺序 Valkey 9.x → Redis 8.x → 共用旧版本
 const sinceFilters = computed(() =>
-  sortVersionsDesc([...new Set(commandHelp.value.map(row => row.since))]).map(value => ({
-    text: value,
+  sortCommandSinceDesc([...new Set(commandHelp.value.map(row => row.since))]).map(value => ({
+    text: formatCommandSince(value),
     value,
   })),
 )
@@ -75,7 +75,6 @@ const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
   { key: 'usage', prop: 'usage', title: t('redisTerminal.usage'), minWidth: 200 },
   { key: 'summary', prop: 'summary', title: t('redisTerminal.summary'), minWidth: 200 },
   // 列头是筛选面板：整格可点排序会劫持筛选点击，显式关闭（MeTable 默认对有 prop 的列开排序）
-  { key: 'since', prop: 'since', title: t('redisTerminal.since'), width: 100, sortable: false },
   {
     key: 'readonly',
     prop: 'readonly',
@@ -85,6 +84,15 @@ const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
     sortable: false,
     formatter: row =>
       row.readonly ? t('redisTerminal.readonlyYes') : t('redisTerminal.readonlyNo'),
+  },
+  {
+    key: 'since',
+    prop: 'since',
+    title: t('redisTerminal.since'),
+    width: 114,
+    align: 'right',
+    sortable: false,
+    formatter: row => formatCommandSince(row.since),
   },
 ])
 // #endregion
@@ -148,18 +156,19 @@ defineExpose({ open, close })
             <me-website to="command" :command="row.key" :label="row.key" />
           </template>
           <!-- 列头筛选：标题 + 下拉面板（v2 无内置筛选 UI） -->
-          <template #header-since>
-            <me-column-filter
-              v-model="sinceFilter"
-              :title="t('redisTerminal.since')"
-              :options="sinceFilters" />
-          </template>
           <template #header-readonly>
             <me-column-filter
               v-model="readonlyFilter"
               :title="t('redisTerminal.readonly')"
               :options="readonlyFilters"
               center />
+          </template>
+          <template #header-since>
+            <me-column-filter
+              class="since-filter"
+              v-model="sinceFilter"
+              :title="t('redisTerminal.since')"
+              :options="sinceFilters" />
           </template>
           <!-- 官网：紧挨合计行「更多」左侧 -->
           <template #footer>
@@ -176,6 +185,12 @@ defineExpose({ open, close })
   // 命令列链接蓝：加在单元格节点，省略号与 el-link 文字同色
   :deep(.col-cmd-link) {
     color: var(--el-color-primary);
+  }
+
+  // 版本列右对齐，让 6.0.0 与 Valkey 9.2.0 的版本号右缘对齐
+  :deep(.since-filter) {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 </style>

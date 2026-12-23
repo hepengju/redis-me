@@ -28,12 +28,28 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'ACL CAT [category]',
   },
   {
+    key: 'ACL DELROLE',
+    title: 'ACL DELROLE',
+    group: 'server',
+    summary: 'Deletes one or more ACL roles. Fails if any role is assigned to a user.',
+    since: '9.2.0',
+    usage: 'ACL DELROLE rolename [rolename ...]',
+  },
+  {
     key: 'ACL DELUSER',
     title: 'ACL DELUSER',
     group: 'server',
     summary: 'Deletes ACL users, and terminates their connections.',
     since: '6.0.0',
     usage: 'ACL DELUSER username [username ...]',
+  },
+  {
+    key: 'ACL DIGEST',
+    title: 'ACL DIGEST',
+    group: 'server',
+    summary: 'Returns a fingerprint of the ACL rules currently in effect.',
+    since: '9.2.0',
+    usage: 'ACL DIGEST',
   },
   {
     key: 'ACL DRYRUN',
@@ -50,6 +66,14 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Generates a pseudorandom, secure password that can be used to identify ACL users.',
     since: '6.0.0',
     usage: 'ACL GENPASS [bits]',
+  },
+  {
+    key: 'ACL GETROLE',
+    title: 'ACL GETROLE',
+    group: 'server',
+    summary: 'Returns the ACL rules of an ACL role.',
+    since: '9.2.0',
+    usage: 'ACL GETROLE rolename',
   },
   {
     key: 'ACL GETUSER',
@@ -92,12 +116,28 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'ACL LOG [count | RESET]',
   },
   {
+    key: 'ACL ROLES',
+    title: 'ACL ROLES',
+    group: 'server',
+    summary: 'Lists all ACL roles.',
+    since: '9.2.0',
+    usage: 'ACL ROLES',
+  },
+  {
     key: 'ACL SAVE',
     title: 'ACL SAVE',
     group: 'server',
     summary: 'Saves the effective ACL rules in the configured ACL file.',
     since: '6.0.0',
     usage: 'ACL SAVE',
+  },
+  {
+    key: 'ACL SETROLE',
+    title: 'ACL SETROLE',
+    group: 'server',
+    summary: 'Creates and modifies an ACL role and its rules.',
+    since: '9.2.0',
+    usage: 'ACL SETROLE rolename [rule [rule ...]]',
   },
   {
     key: 'ACL SETUSER',
@@ -457,6 +497,15 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'BGSAVE [SCHEDULE]',
   },
   {
+    key: 'BITCONVERT',
+    title: 'BITCONVERT',
+    group: 'bitmap',
+    summary:
+      'Internal command that converts a string bitmap to the native bitmap representation during replication and AOF replay.',
+    since: '8.12.0',
+    usage: 'BITCONVERT key',
+  },
+  {
     key: 'BITCOUNT',
     title: 'BITCOUNT',
     group: 'bitmap',
@@ -496,6 +545,64 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Finds the first set (1) or clear (0) bit in a string.',
     since: '2.8.7',
     usage: 'BITPOS key bit [start [end [BYTE | BIT]]]',
+  },
+  {
+    key: 'BITRANGEINTARRAY',
+    title: 'BITRANGEINTARRAY',
+    group: 'bitmap',
+    summary: 'Returns the offsets of the set or clear bits in a range of a bitmap.',
+    since: '8.12.0',
+    usage: 'BITRANGEINTARRAY key start end [BYTE | BIT] [LIMIT count] [ZEROS]',
+  },
+  {
+    key: 'BITROAROP',
+    title: 'BITROAROP',
+    group: 'bitmap',
+    summary:
+      'Internal command that stores a native bitmap BITOP result for replication and AOF replay.',
+    since: '8.12.0',
+    usage: 'BITROAROP <AND | OR | XOR | NOT | DIFF | DIFF1 | ANDOR | ONE> destkey key [key ...]',
+  },
+  {
+    key: 'BLESS',
+    title: 'BLESS',
+    group: 'generic',
+    summary: 'A container for commands that protect keys from eviction.',
+    since: '8.12.0',
+    usage: 'BLESS',
+  },
+  {
+    key: 'BLESS CLEAR',
+    title: 'BLESS CLEAR',
+    group: 'generic',
+    summary: 'Removes protection flags from a key.',
+    since: '8.12.0',
+    usage: 'BLESS CLEAR key NO-EVICT',
+  },
+  {
+    key: 'BLESS GET',
+    title: 'BLESS GET',
+    group: 'generic',
+    summary: 'Returns the active protection flags of a key.',
+    since: '8.12.0',
+    usage: 'BLESS GET key',
+  },
+  {
+    key: 'BLESS SCAN',
+    title: 'BLESS SCAN',
+    group: 'generic',
+    summary:
+      'Incrementally iterates the blessed keys of the current database that carry the given flag.',
+    since: '8.12.0',
+    usage: 'BLESS SCAN cursor NO-EVICT [COUNT count]',
+  },
+  {
+    key: 'BLESS SET',
+    title: 'BLESS SET',
+    group: 'generic',
+    summary: 'Adds protection flags to a key against memory pressure.',
+    since: '8.12.0',
+    usage: 'BLESS SET key NO-EVICT',
   },
   {
     key: 'BLMOVE',
@@ -551,6 +658,15 @@ export const enCommands: CommandHelpRow[] = [
       'Pops an element from a list, pushes it to another list and returns it. Block until an element is available otherwise. Deletes the list if the last element was popped.',
     since: '2.2.0',
     usage: 'BRPOPLPUSH source destination timeout',
+  },
+  {
+    key: 'BZMOVE',
+    title: 'BZMOVE',
+    group: 'sorted-set',
+    summary:
+      'Moves highest- or lowest-scoring members from one sorted set to another, preserving scores. Blocks until a member is available otherwise. Deletes the source sorted set if the last member was moved.',
+    since: '8.12.0',
+    usage: 'BZMOVE source destination <MIN | MAX> timeout [COUNT count]',
   },
   {
     key: 'BZMPOP',
@@ -1086,6 +1202,14 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'CLUSTER SLOTS',
   },
   {
+    key: 'CLUSTERSCAN',
+    title: 'CLUSTERSCAN',
+    group: 'cluster',
+    summary: 'Iterates over the keys in the cluster.',
+    since: '9.1.0',
+    usage: 'CLUSTERSCAN cursor [MATCH match-pattern] [COUNT count] [TYPE type] [SLOT slot]',
+  },
+  {
     key: 'CMS.INCRBY',
     title: 'CMS.INCRBY',
     group: 'cms',
@@ -1107,7 +1231,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'cms',
     summary: 'Initializes a Count-Min Sketch to dimensions specified by user',
     since: '2.0.0',
-    usage: 'CMS.INITBYDIM key width depth',
+    usage: 'CMS.INITBYDIM key width depth [CELL_SIZE cell_size]',
   },
   {
     key: 'CMS.INITBYPROB',
@@ -1115,7 +1239,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'cms',
     summary: 'Initializes a Count-Min Sketch to accommodate requested tolerances.',
     since: '2.0.0',
-    usage: 'CMS.INITBYPROB key error probability',
+    usage: 'CMS.INITBYPROB key error probability [CELL_SIZE cell_size]',
   },
   {
     key: 'CMS.MERGE',
@@ -1220,6 +1344,15 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Returns helpful text about the different subcommands.',
     since: '5.0.0',
     usage: 'CONFIG HELP',
+  },
+  {
+    key: 'CONFIG INFO',
+    title: 'CONFIG INFO',
+    group: 'server',
+    summary:
+      'Returns metadata for configuration parameters that match one or more glob-style patterns.',
+    since: '9.2.0',
+    usage: 'CONFIG INFO pattern [pattern ...]',
   },
   {
     key: 'CONFIG RESETSTAT',
@@ -1345,6 +1478,14 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'EVAL script numkeys [key [key ...]] [arg [arg ...]]',
   },
   {
+    key: 'EVAL_RO',
+    title: 'EVAL_RO',
+    group: 'scripting',
+    summary: 'Executes a read-only server-side Lua script.',
+    since: '7.0.0',
+    usage: 'EVAL_RO script numkeys [key [key ...]] [arg [arg ...]]',
+  },
+  {
     key: 'EVALSHA',
     title: 'EVALSHA',
     group: 'scripting',
@@ -1359,14 +1500,6 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Executes a read-only server-side Lua script by SHA1 digest.',
     since: '7.0.0',
     usage: 'EVALSHA_RO sha1 numkeys [key [key ...]] [arg [arg ...]]',
-  },
-  {
-    key: 'EVAL_RO',
-    title: 'EVAL_RO',
-    group: 'scripting',
-    summary: 'Executes a read-only server-side Lua script.',
-    since: '7.0.0',
-    usage: 'EVAL_RO script numkeys [key [key ...]] [arg [arg ...]]',
   },
   {
     key: 'EXEC',
@@ -1447,6 +1580,14 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Remove all keys from the current database.',
     since: '1.0.0',
     usage: 'FLUSHDB [ASYNC | SYNC]',
+  },
+  {
+    key: 'FT._LIST',
+    title: 'FT._LIST',
+    group: 'search',
+    summary: 'Returns a list of all existing indexes',
+    since: '2.0.0',
+    usage: 'FT._LIST',
   },
   {
     key: 'FT.AGGREGATE',
@@ -1695,14 +1836,6 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'FT.TAGVALS index field_name',
   },
   {
-    key: 'FT._LIST',
-    title: 'FT._LIST',
-    group: 'search',
-    summary: 'Returns a list of all existing indexes',
-    since: '2.0.0',
-    usage: 'FT._LIST',
-  },
-  {
     key: 'FUNCTION',
     title: 'FUNCTION',
     group: 'scripting',
@@ -1826,6 +1959,16 @@ export const enCommands: CommandHelpRow[] = [
       'GEORADIUS key longitude latitude radius <M | KM | FT | MI>\n  [WITHCOORD] [WITHDIST] [WITHHASH] [COUNT count [ANY]] [ASC | DESC]\n  [STORE key | STOREDIST key]',
   },
   {
+    key: 'GEORADIUS_RO',
+    title: 'GEORADIUS_RO',
+    group: 'geo',
+    summary:
+      'Returns members from a geospatial index that are within a distance from a coordinate.',
+    since: '3.2.10',
+    usage:
+      'GEORADIUS_RO key longitude latitude radius <M | KM | FT | MI>\n  [WITHCOORD] [WITHDIST] [WITHHASH] [COUNT count [ANY]] [ASC | DESC]',
+  },
+  {
     key: 'GEORADIUSBYMEMBER',
     title: 'GEORADIUSBYMEMBER',
     group: 'geo',
@@ -1843,16 +1986,6 @@ export const enCommands: CommandHelpRow[] = [
     since: '3.2.10',
     usage:
       'GEORADIUSBYMEMBER_RO key member radius <M | KM | FT | MI>\n  [WITHCOORD] [WITHDIST] [WITHHASH] [COUNT count [ANY]] [ASC | DESC]',
-  },
-  {
-    key: 'GEORADIUS_RO',
-    title: 'GEORADIUS_RO',
-    group: 'geo',
-    summary:
-      'Returns members from a geospatial index that are within a distance from a coordinate.',
-    since: '3.2.10',
-    usage:
-      'GEORADIUS_RO key longitude latitude radius <M | KM | FT | MI>\n  [WITHCOORD] [WITHDIST] [WITHHASH] [COUNT count [ANY]] [ASC | DESC]',
   },
   {
     key: 'GEOSEARCH',
@@ -2096,6 +2229,39 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Sets the values of multiple fields.',
     since: '2.0.0',
     usage: 'HMSET key field value [field value ...]',
+  },
+  {
+    key: 'HOTKEYS',
+    title: 'HOTKEYS',
+    group: 'server',
+    summary: 'A container for hot key commands.',
+    since: '9.2.0',
+    usage: 'HOTKEYS',
+  },
+  {
+    key: 'HOTKEYS GET',
+    title: 'HOTKEYS GET',
+    group: 'server',
+    summary:
+      'Get the hottest keys from the last completed window, ordered by estimated QPS descending.',
+    since: '9.2.0',
+    usage: 'HOTKEYS GET',
+  },
+  {
+    key: 'HOTKEYS HELP',
+    title: 'HOTKEYS HELP',
+    group: 'server',
+    summary: 'Shows helpful text about the different subcommands.',
+    since: '9.2.0',
+    usage: 'HOTKEYS HELP',
+  },
+  {
+    key: 'HOTKEYS RESET',
+    title: 'HOTKEYS RESET',
+    group: 'server',
+    summary: 'Reset all hot key statistics and history.',
+    since: '9.2.0',
+    usage: 'HOTKEYS RESET',
   },
   {
     key: 'HPERSIST',
@@ -2968,6 +3134,108 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'PFSELFTEST',
   },
   {
+    key: 'PHDEL',
+    title: 'PHDEL',
+    group: 'pathhash',
+    summary:
+      'Deletes fields or the complete payload at a path in a path hash. Deletes the key if the last path was removed.',
+    since: '9.2.0',
+    usage: 'PHDEL key path [field [field ...]]',
+  },
+  {
+    key: 'PHGET',
+    title: 'PHGET',
+    group: 'pathhash',
+    summary: 'Returns one or more fields from an exact path in a path hash.',
+    since: '9.2.0',
+    usage: 'PHGET key path field [field ...]',
+  },
+  {
+    key: 'PHGETALL',
+    title: 'PHGETALL',
+    group: 'pathhash',
+    summary: 'Returns all field-value pairs at an exact path in a path hash.',
+    since: '9.2.0',
+    usage: 'PHGETALL key path',
+  },
+  {
+    key: 'PHMGET',
+    title: 'PHMGET',
+    group: 'pathhash',
+    summary: 'Returns fields from multiple exact paths in a path hash.',
+    since: '9.2.0',
+    usage:
+      'PHMGET key path FIELDS numfields field [field ...] [path FIELDS numfields field [field ...] ...]',
+  },
+  {
+    key: 'PHMSET',
+    title: 'PHMSET',
+    group: 'pathhash',
+    summary: 'Atomically sets fields across multiple paths in a path hash.',
+    since: '9.2.0',
+    usage:
+      'PHMSET key path FIELDS numfields field value [field value ...] [path FIELDS numfields field value [field value ...] ...]',
+  },
+  {
+    key: 'PHPATHCOUNT',
+    title: 'PHPATHCOUNT',
+    group: 'pathhash',
+    summary: 'Returns the number of paths in a path hash, optionally limited to a prefix.',
+    since: '9.2.0',
+    usage: 'PHPATHCOUNT key [PREFIX prefix]',
+  },
+  {
+    key: 'PHPATHDEL',
+    title: 'PHPATHDEL',
+    group: 'pathhash',
+    summary:
+      'Deletes a path in a path hash, optionally including all paths with that byte prefix. Deletes the key if the last path was removed.',
+    since: '9.2.0',
+    usage: 'PHPATHDEL key path [WITHSUBPATHS]',
+  },
+  {
+    key: 'PHPATHEXISTS',
+    title: 'PHPATHEXISTS',
+    group: 'pathhash',
+    summary: 'Tests whether an exact logical path exists in a path hash.',
+    since: '9.2.0',
+    usage: 'PHPATHEXISTS key path',
+  },
+  {
+    key: 'PHPATHSCAN',
+    title: 'PHPATHSCAN',
+    group: 'pathhash',
+    summary: 'Incrementally traverses paths in a path hash in lexicographic order.',
+    since: '9.2.0',
+    usage: 'PHPATHSCAN key cursor [PREFIX prefix] [COUNT count]',
+  },
+  {
+    key: 'PHPREFIXES',
+    title: 'PHPREFIXES',
+    group: 'pathhash',
+    summary:
+      'Returns stored ancestor prefixes of a query in a path hash, from longest to shortest.',
+    since: '9.2.0',
+    usage:
+      'PHPREFIXES key query [LENGTHS] [WITHVALUES | FIELDS numfields field [field ...]] [COUNT count] [MAXPATHLEN max-path-bytes] [EXCLUDESELF]',
+  },
+  {
+    key: 'PHSCAN',
+    title: 'PHSCAN',
+    group: 'pathhash',
+    summary: 'Iterates over fields and values at an exact path in a path hash.',
+    since: '9.2.0',
+    usage: 'PHSCAN key path cursor [MATCH pattern] [COUNT count]',
+  },
+  {
+    key: 'PHSET',
+    title: 'PHSET',
+    group: 'pathhash',
+    summary: 'Atomically sets one or more fields at a path in a path hash.',
+    since: '9.2.0',
+    usage: 'PHSET key path [FNX | FXX] FIELDS numfields field value [field value ...]',
+  },
+  {
     key: 'PING',
     title: 'PING',
     group: 'connection',
@@ -3221,6 +3489,15 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'SADD key member [member ...]',
   },
   {
+    key: 'SADDEX',
+    title: 'SADDEX',
+    group: 'set',
+    summary: 'Add one or more members to a given set key, and optionally set their expiration.',
+    since: '8.12.0',
+    usage:
+      'SADDEX key [MNX | MXX] [EX seconds | PX milliseconds | EXAT unix-time-seconds | PXAT unix-time-milliseconds | KEEPTTL] MEMBERS nummembers member [member ...]',
+  },
+  {
     key: 'SAVE',
     title: 'SAVE',
     group: 'server',
@@ -3379,6 +3656,31 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'SETRANGE key offset value',
   },
   {
+    key: 'SEXPIRE',
+    title: 'SEXPIRE',
+    group: 'set',
+    summary: 'Set expiry for set member using relative time to expire (seconds).',
+    since: '8.12.0',
+    usage: 'SEXPIRE key seconds [NX | XX | GT | LT] MEMBERS nummembers member [member ...]',
+  },
+  {
+    key: 'SEXPIREAT',
+    title: 'SEXPIREAT',
+    group: 'set',
+    summary: 'Set expiry for set member using an absolute Unix timestamp (seconds).',
+    since: '8.12.0',
+    usage:
+      'SEXPIREAT key unix-time-seconds [NX | XX | GT | LT] MEMBERS nummembers member [member ...]',
+  },
+  {
+    key: 'SEXPIRETIME',
+    title: 'SEXPIRETIME',
+    group: 'set',
+    summary: 'Returns the expiration time of a set member as a Unix timestamp, in seconds.',
+    since: '8.12.0',
+    usage: 'SEXPIRETIME key MEMBERS nummembers member [member ...]',
+  },
+  {
     key: 'SHUTDOWN',
     title: 'SHUTDOWN',
     group: 'server',
@@ -3438,7 +3740,8 @@ export const enCommands: CommandHelpRow[] = [
     key: 'SLOWLOG GET',
     title: 'SLOWLOG GET',
     group: 'server',
-    summary: "Returns the slow log's entries.",
+    summary:
+      "Returns the slow log's entries. Redis 8.12 adds a CPU-time field so slow commands can be told apart from commands starved of CPU.",
     since: '2.2.12',
     usage: 'SLOWLOG GET [count]',
   },
@@ -3509,6 +3812,39 @@ export const enCommands: CommandHelpRow[] = [
       'SORT_RO key [BY pattern] [LIMIT offset count] [GET pattern [GET\n  pattern ...]] [ASC | DESC] [ALPHA]',
   },
   {
+    key: 'SPERSIST',
+    title: 'SPERSIST',
+    group: 'set',
+    summary: 'Removes the expiration time for each specified member.',
+    since: '8.12.0',
+    usage: 'SPERSIST key MEMBERS nummembers member [member ...]',
+  },
+  {
+    key: 'SPEXPIRE',
+    title: 'SPEXPIRE',
+    group: 'set',
+    summary: 'Set expiry for set member using relative time to expire (milliseconds).',
+    since: '8.12.0',
+    usage: 'SPEXPIRE key milliseconds [NX | XX | GT | LT] MEMBERS nummembers member [member ...]',
+  },
+  {
+    key: 'SPEXPIREAT',
+    title: 'SPEXPIREAT',
+    group: 'set',
+    summary: 'Set expiry for set member using an absolute Unix timestamp (milliseconds).',
+    since: '8.12.0',
+    usage:
+      'SPEXPIREAT key unix-time-milliseconds [NX | XX | GT | LT] MEMBERS nummembers member [member ...]',
+  },
+  {
+    key: 'SPEXPIRETIME',
+    title: 'SPEXPIRETIME',
+    group: 'set',
+    summary: 'Returns the expiration time of a set member as a Unix timestamp, in msec.',
+    since: '8.12.0',
+    usage: 'SPEXPIRETIME key MEMBERS nummembers member [member ...]',
+  },
+  {
     key: 'SPOP',
     title: 'SPOP',
     group: 'set',
@@ -3516,6 +3852,14 @@ export const enCommands: CommandHelpRow[] = [
       'Returns one or more random members from a set after removing them. Deletes the set if the last member was popped.',
     since: '1.0.0',
     usage: 'SPOP key [count]',
+  },
+  {
+    key: 'SPTTL',
+    title: 'SPTTL',
+    group: 'set',
+    summary: 'Returns the TTL in milliseconds of a set member.',
+    since: '8.12.0',
+    usage: 'SPTTL key MEMBERS nummembers member [member ...]',
   },
   {
     key: 'SPUBLISH',
@@ -3565,6 +3909,14 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Returns the length of a string value.',
     since: '2.2.0',
     usage: 'STRLEN key',
+  },
+  {
+    key: 'STTL',
+    title: 'STTL',
+    group: 'set',
+    summary: 'Returns the TTL in seconds of a set member.',
+    since: '8.12.0',
+    usage: 'STTL key MEMBERS nummembers member [member ...]',
   },
   {
     key: 'SUBSCRIBE',
@@ -4512,6 +4864,24 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Returns the number of members in a sorted set within a lexicographical range.',
     since: '2.8.9',
     usage: 'ZLEXCOUNT key min max',
+  },
+  {
+    key: 'ZMOVE',
+    title: 'ZMOVE',
+    group: 'sorted-set',
+    summary:
+      'Moves highest- or lowest-scoring members, or a score range of members, from one sorted set to another, preserving scores. Deletes the source sorted set if the last member was moved.',
+    since: '8.12.0',
+    usage: 'ZMOVE source destination <MIN | MAX | BYSCORE score-min score-max> [COUNT count]',
+  },
+  {
+    key: 'ZMOVEMEMBER',
+    title: 'ZMOVEMEMBER',
+    group: 'sorted-set',
+    summary:
+      'Moves specified members from one sorted set to another, preserving scores. Can restrict moves to members absent from or present in the destination. Deletes the source sorted set if the last member was moved.',
+    since: '8.12.0',
+    usage: 'ZMOVEMEMBER source destination [NX | XX] MEMBERS num-members member [member ...]',
   },
   {
     key: 'ZMPOP',

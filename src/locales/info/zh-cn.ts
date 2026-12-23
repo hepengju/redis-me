@@ -19,6 +19,13 @@ export const zhInfoTip = {
   modules: '模块部分',
   module: '已加载模块的一行摘要（名称、版本等）；多模块时 INFO 中可出现多行同名键',
   keyspace: '数据库相关统计',
+  keysizes: '各数据库按数据类型统计的键大小直方图',
+  streams:
+    '各数据库上流消费者组、待确认条目和消费者数量的直方图。Redis 8.12 新增；仅在开启 stream-stats 时出现直方图行',
+  tls: 'TLS 证书序列号与过期时间。Valkey 9.1 新增',
+  scriptingengines: '已加载的脚本引擎及其内存占用。Valkey 9.1 新增',
+  throttling: '客户端命令限流统计。Valkey 9.2 新增',
+  cluster_info: '通过 INFO 暴露的整集群 CLUSTER INFO 字段。Valkey 9.1 新增',
   errorstats: 'Redis 错误统计',
   redis_version: 'Redis 服务器版本',
   redis_git_sha1: 'Git SHA1',
@@ -50,6 +57,7 @@ export const zhInfoTip = {
   shutdown_in_milliseconds:
     '副本在完成关闭序列前追赶复制数据的剩余最长时间。此字段仅在关闭期间存在',
   connected_clients: '客户端连接数（不包括副本连接）',
+  connected_priority_clients: '源地址匹配 priority-subnets 的已连接客户端数。Valkey 9.2 新增',
   cluster_connections: 'Cluster 总线使用的套接字数量的近似值',
   maxclients:
     'maxclients 配置指令的值。这是 connected_clients、connected_slaves 和 cluster_connections 之和的上限',
@@ -141,7 +149,9 @@ export const zhInfoTip = {
   mem_cluster_slot_migration_input_buffer_peak: '槽迁移：目标节点复制流缓冲的峰值',
   mem_aof_buffer: '用于 AOF 和 AOF 重写缓冲区的临时内存',
   mem_replication_backlog: '复制积压使用的内存',
-  mem_total_replication_buffers: '复制缓冲区消耗的总内存量 - 在 Redis 7.0 中添加',
+  mem_total_replication_buffers:
+    '复制缓冲区消耗的总内存量 - 在 Redis 7.0 中添加。Valkey 9.1 起还包含 mem_replicas_repl_buffer',
+  mem_replicas_repl_buffer: '双通道复制期间副本侧复制缓冲区占用的内存。Valkey 9.1 新增',
   mem_replica_full_sync_buffer: '全量复制期间副本侧为接收 RDB/增量流预留的缓冲所占内存',
   mem_allocator: '内存分配器，在编译时选择',
   mem_overhead_db_hashtable_rehashing: '当前正在重新哈希的数据库字典的临时内存开销 - 在 7.4 中添加',
@@ -166,6 +176,12 @@ export const zhInfoTip = {
   rdb_last_bgsave_status: '上次 RDB 保存操作的状态',
   rdb_last_bgsave_time_sec: '上次 RDB 保存操作的持续时间（秒）',
   rdb_current_bgsave_time_sec: '如果正在进行 RDB 保存操作，则为此操作的持续时间（秒）',
+  rdb_current_bgsave_type:
+    '当前 RDB 保存或无盘全量同步的方式：fork、forkless 或 none。Valkey 9.2 新增',
+  rdb_last_bgsave_type:
+    '上次完成的 RDB 保存方式：fork、forkless；启动后尚未完成过则为 none。Valkey 9.2 新增',
+  forkless_estimated_seconds_remaining:
+    '当前无 fork 保存或全量同步的预计剩余秒数；没有进行中的操作时为 -1。Valkey 9.2 新增',
   rdb_last_cow_size: '上次 RDB 保存操作期间写时复制内存的大小（字节）',
   rdb_last_load_keys_expired: '上次 RDB 加载期间删除的易失性键数量。在 Redis 7.0 中添加',
   rdb_last_load_keys_loaded: '上次 RDB 加载期间加载的键数量。在 Redis 7.0 中添加',
@@ -213,6 +229,8 @@ export const zhInfoTip = {
   instantaneous_other_output_kbps: '非客户端主命令路径的瞬时出站带宽（KB/s）',
   instantaneous_other_packets_input: '非客户端主路径的瞬时入站包速率（包/秒）',
   rejected_connections: '因 maxclients 限制而被拒绝的连接数',
+  rejected_priority_connections:
+    '因 maxclients 限制被拒绝的 priority-subnets 连接数，同时计入 rejected_connections。Valkey 9.2 新增',
   sync_full: '与副本进行完全同步的次数',
   sync_partial_ok: '接受的部分同步请求次数',
   sync_partial_err: '拒绝的部分同步请求次数',
@@ -226,6 +244,7 @@ export const zhInfoTip = {
   expired_time_cap_reached_count: '主动过期周期提前停止的次数',
   expire_cycle_cpu_milliseconds: '主动过期周期累积花费的时间（毫秒）',
   evicted_keys: '因 maxmemory 限制而被逐出的键数量',
+  blessed_keys: '当前受保护、不会被淘汰的键数量。参见 BLESS。Redis 8.12 新增',
   evicted_clients: '因 maxmemory-clients 限制而被逐出的客户端数量。在 Redis 7.0 中添加',
   evicted_scripts:
     '因 LRU 策略而被逐出的 EVAL 脚本数量，参见 EVAL 以了解更多详情。在 Redis 7.4 中添加',
@@ -306,7 +325,10 @@ export const zhInfoTip = {
   repl_backlog_histlen: '复制积压缓冲区中数据的字节大小',
   master_host: '主实例的主机名或 IP 地址',
   master_port: '主实例监听的 TCP 端口',
-  master_link_status: '链接状态 (up/down)',
+  master_link_status:
+    '链接状态 (up/down)。Valkey 9.1 在双通道复制中 RDB 已传完但主连接尚未建立时还会报告 rdb_transmitted',
+  last_successful_sync_duration_ms:
+    '上次成功全量同步的耗时（毫秒）；尚未成功过则为 -1。Valkey 9.2 新增',
   master_last_io_seconds_ago: '自上次与主实例交互以来经过的秒数',
   master_sync_in_progress: '副本是否正在接收全量同步的 RDB（为 1）。增量复制和部分重同步期间为 0',
   master_current_sync_attempts:
@@ -346,6 +368,10 @@ export const zhInfoTip = {
   used_cpu_user_children: '后台进程消耗的用户 CPU。单位为启动以来的累计秒，不是百分比',
   used_cpu_sys_main_thread: 'Redis 服务器主线程消耗的系统 CPU。单位为启动以来的累计秒，不是百分比',
   used_cpu_user_main_thread: 'Redis 服务器主线程消耗的用户 CPU。单位为启动以来的累计秒，不是百分比',
+  used_active_time_main_thread:
+    '主线程实际干活的时钟时间（不含空闲等待）。开启 I/O 线程忙等时，比 CPU 时间更能反映剩余容量。Valkey 9.1 新增',
+  used_active_time_io_thread_1:
+    '第 N 个 I/O 线程实际干活的时钟时间（不含空闲等待）。Valkey 9.1 新增',
   cmdstat_XXX:
     '该命令的累计统计：calls 执行次数，usec 总 CPU 微秒，usec_per_call 平均，rejected_calls 执行前被拒，failed_calls 执行中失败。进入过慢日志时还可有 slowlog_count、slowlog_time_ms_sum、slowlog_time_ms_max（Redis 8.8 起）',
   latency_percentiles_usec_XXX: '命令延迟百分位（微秒），形如 p<分位1>=<值1>,p<分位2>=<值2>,…',
@@ -368,6 +394,56 @@ export const zhInfoTip = {
   db0_distrib_sets_items: 'db0 中集合大小的元素个数分布',
   db0_distrib_zsets_items: 'db0 中有序集合成员数量的分布',
   db0_distrib_hashes_items: 'db0 中哈希字段数量的分布',
+  db0_distrib_streams_items: 'db0 中流条目数量的分布。Redis 8.12 新增',
+  db0_distrib_streams_sizes:
+    'db0 中流键内存大小的分布；需开启 key-memory-histograms。Redis 8.12 新增',
+  db0_stream_distrib_streams_cgroups:
+    'db0 中每条流的消费者组数量分布；bin 0 统计没有消费者组的流。Redis 8.12 新增',
+  db0_stream_distrib_cgroups_pel: 'db0 中每个消费者组待确认条目数的分布。Redis 8.12 新增',
+  db0_stream_distrib_cgroups_consumers: 'db0 中每个消费者组的消费者数量分布。Redis 8.12 新增',
+  tls_server_cert_serial: '服务器 TLS 证书序列号。Valkey 9.1 新增',
+  tls_server_cert_expires_in_seconds: '服务器 TLS 证书距离过期的秒数。Valkey 9.1 新增',
+  tls_server_alt_cert_serial: '备用服务器 TLS 证书序列号。Valkey 9.2 新增',
+  tls_server_alt_cert_expires_in_seconds: '备用服务器 TLS 证书距离过期的秒数。Valkey 9.2 新增',
+  tls_client_cert_serial: '客户端 TLS 证书序列号。Valkey 9.1 新增',
+  tls_client_cert_expires_in_seconds: '客户端 TLS 证书距离过期的秒数。Valkey 9.1 新增',
+  tls_ca_cert_serial: 'CA TLS 证书序列号。Valkey 9.1 新增',
+  tls_ca_cert_expires_in_seconds: 'CA TLS 证书距离过期的秒数。Valkey 9.1 新增',
+  engines_count: '已注册脚本引擎数量。Valkey 9.1 新增',
+  engines_total_used_memory: '全部脚本引擎占用的内存总量。Valkey 9.1 新增',
+  engines_total_memory_overhead: '全部脚本引擎的内存开销总量。Valkey 9.1 新增',
+  engine_0:
+    '单个脚本引擎摘要：name、module、abi_version、used_memory、memory_overhead。Valkey 9.1 新增',
+  total_throttled_commands: '启动以来所有限流器推迟执行的命令总数。Valkey 9.2 新增',
+  repl_throttle_rate: '当前复制限流速率（每秒操作数）；未激活时为 -1。Valkey 9.2 新增',
+  repl_throttle_activation_events: '启动以来复制限流器被激活的次数。Valkey 9.2 新增',
+  repl_throttle_below_guardrail_secs: '限流速率连续低于最低速率护栏的秒数。Valkey 9.2 新增',
+  repl_throttle_total_commands: '启动以来被复制限流器推迟的命令数。Valkey 9.2 新增',
+  cluster_state: '节点可处理查询时为 ok；存在未绑定/失败槽或多数主节点不可达时为 fail',
+  cluster_slots_assigned: '已关联到某个节点的槽数量，正常应为 16384',
+  cluster_slots_ok: '映射到非 FAIL/PFAIL 节点的槽数量',
+  cluster_slots_pfail: '映射到 PFAIL 节点的槽数量',
+  cluster_slots_fail: '映射到 FAIL 节点的槽数量',
+  cluster_known_nodes: '已知集群节点数，含 HANDSHAKE 状态',
+  cluster_size: '至少负责一个槽的主节点数量',
+  cluster_current_epoch: '用于故障转移的本地当前纪元',
+  cluster_my_epoch: '本节点的配置纪元',
+  cluster_config_save_status: '上次保存 nodes.conf 的结果：ok 或 err。Valkey 9.2 新增',
+  cluster_config_last_save_time: '上次成功保存 nodes.conf 的 Unix 时间。Valkey 9.2 新增',
+  eventloop_priority_cycles: '高优先级事件循环周期总数。Valkey 9.2 新增',
+  eventloop_priority_duration_sum: '处理高优先级事件的累计微秒数。Valkey 9.2 新增',
+  eventloop_priority_duration_cmd_sum: '执行高优先级连接命令的累计微秒数。Valkey 9.2 新增',
+  eventloop_priority_duration_max: '单个高优先级事件循环周期的最大微秒数。Valkey 9.2 新增',
+  eventloop_priority_cmd_per_cycle_max:
+    '单个高优先级周期内处理的高优先级连接命令最大数量。Valkey 9.2 新增',
+  forkless_fallbacks_module:
+    '因已加载模块不支持无 fork 操作而改用 fork() 的保存/全量同步次数。Valkey 9.2 新增',
+  forkless_fallbacks_slot_import: '因正在导入槽而改用 fork() 的保存/全量同步次数。Valkey 9.2 新增',
+  forkless_fallbacks_exclude_data:
+    '因请求不含键空间数据的 RDB 而改用 fork() 的全量同步次数。Valkey 9.2 新增',
+  forkless_fallbacks_missing_inband_repl:
+    '因副本不支持无 fork 全量同步而改用 fork() 的次数。Valkey 9.2 新增',
+  forkless_fallbacks_compression: '因协商了复制压缩而改用 fork() 的全量同步次数。Valkey 9.2 新增',
   search_gc_bytes_collected: '本分片索引垃圾回收释放的累计字节数',
   search_bytes_collected: '本分片索引 GC 从索引内存中释放的累计字节数',
   search_gc_marked_deleted_vectors: '向量索引中已标记删除、尚未被清理的向量数量',

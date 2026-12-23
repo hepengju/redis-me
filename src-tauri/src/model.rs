@@ -827,7 +827,7 @@ api_model!(RedisFieldSet {
     field_key: String,
     field_value: String,
     field_score: f64,
-    field_ttl: i64, // 字段 TTL（秒），仅 Redis/Valkey >= 7.4
+    field_ttl: i64, // 字段 TTL（秒），仅 Redis >= 7.4 或 Valkey >= 9.0
     /// true：界面展示/编辑字段 TTL；false：不拉取列表 TTL，保存时仍保留原有过期
     include_field_ttl: Option<bool>,
     /// 编辑字段时解析用户输入（含 Hash 字段名）；Redis 键由 `key` 承载，不再经此格式解析
@@ -892,7 +892,7 @@ api_model!(RedisFieldValue {
     field_key: String,
     field_value: String,
     field_score: f64,
-    field_ttl: i64, // 字段 TTL（秒），仅 Redis/Valkey >= 7.4
+    field_ttl: i64, // 字段 TTL（秒），仅 Redis >= 7.4 或 Valkey >= 9.0
     /// VectorSet：VGETATTR 返回的属性 JSON；无属性或其他类型为空串
     #[serde(default)]
     field_attrs: String

@@ -1,5 +1,5 @@
 /**
- * Redis/Valkey 版本标签比较：从 Redis8.10 / 8.10.0 等字符串取出数字段，按主.次.修订数值比较。
+ * Redis/Valkey 版本标签比较：从 Redis8.12 / 8.12.0 等字符串取出数字段，按主.次.修订数值比较。
  * 避免字典序把 8.10 排在 8.2 前面。
  */
 
@@ -25,6 +25,28 @@ export function compareVersionLabel(a: string, b: string): number {
 /** 按版本号降序（新版本在前） */
 export function sortVersionsDesc(versions: string[]): string[] {
   return [...versions].sort((a, b) => compareVersionLabel(b, a))
+}
+
+/**
+ * 命令帮助里的 since 仍存裸版本号。
+ * 8.x 起 Redis 与 Valkey 版本线分开：8.x 标 Redis，9.x 标 Valkey；7.4 及更早两边共用，不加前缀。
+ */
+export function formatCommandSince(since: string): string {
+  const major = parseVersionNums(since)[0] ?? 0
+  if (major >= 9) return `Valkey ${since}`
+  if (major >= 8) return `Redis ${since}`
+  return since
+}
+
+/** 命令版本筛选项：Valkey 9.x → Redis 8.x → 共用旧版本，各组内按版本降序 */
+export function sortCommandSinceDesc(versions: string[]): string[] {
+  const rank = (since: string) => {
+    const major = parseVersionNums(since)[0] ?? 0
+    if (major >= 9) return 2
+    if (major >= 8) return 1
+    return 0
+  }
+  return [...versions].sort((a, b) => rank(b) - rank(a) || compareVersionLabel(b, a))
 }
 
 /**
