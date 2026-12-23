@@ -1530,8 +1530,9 @@ Once an operation prevents Redis from keeping the space-saving encoding, special
     keyMigrate: 'Transfer Keys',
     listView: 'List View',
     treeView: 'Tree View',
-    autoListView:
-      '{count} keys loaded. Switched to list view while scanning; tree view will be restored when done.',
+    scanUiFrozen:
+      'Key count exceeded {count}. The list will refresh when scanning pauses or finishes.',
+    scanKeyLimitPause: 'Key count exceeded {count}. Scan paused automatically.',
     showKeyMemory: 'Show Mem',
     hideKeyMemory: 'Hide Mem',
     showKeyTtl: 'Show TTL',

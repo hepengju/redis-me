@@ -131,7 +131,6 @@ function initReset(): void {
   keyType.value = 'ALL'
   exact.value = false
   keyword.value = ''
-  resetLargeKeyShow()
   resetScanBuffer()
   keyList.value = []
   cursor.value = null
@@ -249,7 +248,7 @@ const filterKeyList = computed(() => {
 // loading / 进度 / 加载更多：扫描与索引查询共用。
 // scanPaused：用户暂停后可继续。scanLoadAll：暂停前是加载更多还是加载全部。
 // scanBatchCount：本轮 SCAN 次数，用于暂停按钮和进度兜底。
-// scanEstimateKeys：按每批实际 COUNT 累加；中途把 COUNT 提到 1 万后进度仍连续。
+// scanEstimateKeys：按每批实际 COUNT 累加；中途把 COUNT 提到 5 千后进度仍连续。
 // 前若干轮通常很快结束，满 SCAN_CONTROL_MIN_BATCHES 才显示暂停/继续。
 const loading = ref(false)
 const scanCancelled = ref(false)
@@ -265,7 +264,7 @@ const scanToggleTip = computed(() =>
   loading.value ? t('keyMain.pauseScan') : t('keyMain.resumeScan'),
 )
 
-// 自动续扫阈值取 settings.keyScanCount；SCAN COUNT 默认同此，已加载满 1 万后可能临时抬高
+// 自动续扫阈值取 settings.keyScanCount；SCAN COUNT 默认同此，已加载满 1 万后可能临时抬到 5 千
 const SCAN_FETCH_COUNT = computed(() => meTauri.settings.keyScanCount as number)
 // 单机取 INFO dbN；集群按单 master 键数 × master 数估算
 const dbSize = computed(() => {
@@ -301,10 +300,24 @@ const showLoadMoreButtons = computed(() => {
 let scanBuffer: RedisKey_Deserialize[] = []
 let scanSeen = new Set<string>()
 const keyList = shallowRef<RedisKey_Deserialize[]>([])
+// 缓冲条数做成响应式：超过 5 万后 keyList 暂不上屏，底栏仍能看到数量增加
+const scanLoadedCount = ref(0)
+// 扫描中上屏可能落后于缓冲，底栏用已扫到的条数
+const shownKeyCount = computed(() => (loading.value ? scanLoadedCount.value : keyList.value.length))
+const shownFilterCount = computed(() =>
+  loading.value ? scanLoadedCount.value : filterKeyList.value.length,
+)
+
+// 本次扫描是否已提示过「超 5 万暂不刷新」、是否已因超 100 万自动暂停过
+let scanUiFrozenHinted = false
+let scanKeyLimitPaused = false
 
 function resetScanBuffer(): void {
   scanBuffer = []
   scanSeen = new Set()
+  scanLoadedCount.value = 0
+  scanUiFrozenHinted = false
+  scanKeyLimitPaused = false
 }
 
 function pushScanKey(redisKey: RedisKey_Deserialize): boolean {
@@ -312,21 +325,22 @@ function pushScanKey(redisKey: RedisKey_Deserialize): boolean {
   if (scanSeen.has(id)) return false
   scanSeen.add(id)
   scanBuffer.push(redisKey)
+  scanLoadedCount.value = scanBuffer.length
   return true
 }
 
-// 超阈值临时平铺：仅扫描期间生效，不写设置。keepTree 表示用户已手动切回树形。
-// 扫完后恢复设置里的展示；暂停未完成时仍保持平铺，方便继续扫。
-const KEY_SHOW_LIST_THRESHOLD = 50_000
-// 已加载达到 1 万后，若设置批次小于 1 万，本次浏览临时按 1 万扫。树形、平铺同一规则。
-const SCAN_COUNT_BOOST = 10_000
-const forceListForLargeKeys = ref(false)
-const keepTreeForLargeKeys = ref(false)
+// 超过 5 万后扫描中不再上屏，暂停或结束再排序刷新
+const SCAN_UI_LIVE_LIMIT = 50_000
+// 已加载大于 100 万且未扫完时自动暂停一次；继续加载后不再因该上限暂停
+const SCAN_KEY_PAUSE_LIMIT = 1_000_000
+// 已加载达到 1 万后，若设置批次小于 5 千，本次浏览临时按 5 千扫。树形、平铺同一规则。
+const SCAN_COUNT_BOOST_AFTER = 10_000
+const SCAN_COUNT_BOOST = 5_000
 // 按缓冲条数决定本批 COUNT；收藏模式仍用设置值
 function scanFetchCount(): number {
   const base = SCAN_FETCH_COUNT.value
   if (favoriteMode.value || base >= SCAN_COUNT_BOOST) return base
-  if (scanBuffer.length >= SCAN_COUNT_BOOST) return SCAN_COUNT_BOOST
+  if (scanBuffer.length >= SCAN_COUNT_BOOST_AFTER) return SCAN_COUNT_BOOST
   return base
 }
 
@@ -344,31 +358,17 @@ function pauseScan() {
   scanPaused.value = true
 }
 
-function resetLargeKeyShow(): void {
-  forceListForLargeKeys.value = false
-  keepTreeForLargeKeys.value = false
+// 未扫完且已超过上限：本次扫描只自动暂停一次
+function pauseIfOverKeyLimit(finished: boolean): void {
+  if (finished || scanKeyLimitPaused || scanBuffer.length <= SCAN_KEY_PAUSE_LIMIT) return
+  scanKeyLimitPaused = true
+  pauseScan()
+  meWarn(t('keyMain.scanKeyLimitPause', { count: SCAN_KEY_PAUSE_LIMIT }))
 }
 
-// 按已加载数量同步临时平铺：未达阈值时回到设置里的展示偏好
-function syncLargeKeyShow(count: number): void {
-  if (count < KEY_SHOW_LIST_THRESHOLD) {
-    forceListForLargeKeys.value = false
-    keepTreeForLargeKeys.value = false
-    return
-  }
-  // 扫完后的增删改不再次强制平铺，避免刚恢复的树形又被切走
-  if (!loading.value && !scanPaused.value) return
-  if (keepTreeForLargeKeys.value) return
-  if (meTauri.settings.keyShow !== 'tree') return
-  if (forceListForLargeKeys.value) return
-  forceListForLargeKeys.value = true
-  meOk(t('keyMain.autoListView', { count: KEY_SHOW_LIST_THRESHOLD }))
-}
-
-// 扫描正常结束：临时平铺恢复为设置中的树形/平铺
-function restoreKeyShowAfterScan(): void {
-  if (!forceListForLargeKeys.value) return
-  forceListForLargeKeys.value = false
+function scanUiFinished(): boolean {
+  if (searchMode.value) return searchOffset.value >= searchTotal.value
+  return Boolean(cursor.value?.finished)
 }
 
 // 扫描中的平铺按扫到的顺序追加，避免每批全量排序；暂停或结束再排
@@ -386,13 +386,16 @@ function commitScanUi(sort = true): void {
     // 平铺扫描中只追加本批新键
     keyList.value = keyList.value.concat(scanBuffer.slice(keyList.value.length))
   }
-  syncLargeKeyShow(scanBuffer.length)
 }
 
 function flushScanToUi(immediate = false): void {
-  // 缓冲一超阈值就切平铺，避免下一次上屏仍按树形重建
-  if (scanBuffer.length >= KEY_SHOW_LIST_THRESHOLD) {
-    syncLargeKeyShow(scanBuffer.length)
+  if (!immediate && loading.value && scanBuffer.length > SCAN_UI_LIVE_LIMIT) {
+    // 旧树先留着；未扫完时提示一次，避免看起来像卡住
+    if (!scanUiFrozenHinted && !scanUiFinished()) {
+      scanUiFrozenHinted = true
+      meOk(t('keyMain.scanUiFrozen', { count: SCAN_UI_LIVE_LIMIT }))
+    }
+    return
   }
   commitScanUi(shouldSortScanUi(immediate))
 }
@@ -421,7 +424,6 @@ async function scanKey(
       cursor.value = null
       scanBatchCount.value = 0
       scanEstimateKeys.value = 0
-      resetLargeKeyShow()
       resetScanBuffer()
       // 新扫描从空列表追加；否则平铺续扫会把旧 keyList 当成前缀
       keyList.value = []
@@ -446,7 +448,6 @@ async function scanKey(
     flushScanToUi(true)
     if (cursor.value?.finished) {
       scanPaused.value = false
-      restoreKeyShowAfterScan()
     }
     loading.value = false
   }
@@ -484,6 +485,7 @@ async function scanKeyCore(): Promise<number> {
   // 新搜索由 scanKey 已清空缓冲；续扫按 redisKeyId 去重后再排序上屏（与收藏目录 mergeScanKeys 一致）。
   for (const k of data.keyList) pushScanKey(k)
   flushScanToUi()
+  pauseIfOverKeyLimit(Boolean(cursor.value?.finished))
 
   return data.keyList.length
 }
@@ -625,7 +627,6 @@ async function refreshSearchList(): Promise<boolean> {
 function clearSearchHits(): void {
   searchTotal.value = 0
   searchOffset.value = 0
-  resetLargeKeyShow()
   resetScanBuffer()
   keyList.value = []
 }
@@ -650,7 +651,6 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     scanPaused.value = false
     scanBatchCount.value = 0
     scanEstimateKeys.value = 0
-    keepTreeForLargeKeys.value = false
     clearSearchHits()
     clearKeyMemoryCacheForConn(share.conn.id)
     clearKeyTtlCacheForConn(share.conn.id)
@@ -662,7 +662,6 @@ async function runSearchKeys(append = false, loadAll = false, restart = false): 
     flushScanToUi(true)
     if (searchOffset.value >= searchTotal.value) {
       scanPaused.value = false
-      restoreKeyShowAfterScan()
     }
     loading.value = false
   }
@@ -685,6 +684,7 @@ async function searchKeysPage(): Promise<void> {
   searchOffset.value = res.hits.length === 0 ? res.total : searchOffset.value + res.hits.length
   scanBatchCount.value++
   flushScanToUi()
+  pauseIfOverKeyLimit(searchOffset.value >= searchTotal.value)
 }
 
 /** 按页往后翻，直到拿满 total 或用户暂停。空页会把偏移推到 total，避免空转。 */
@@ -845,11 +845,7 @@ function editDbName(db: number): void {
 // #endregion
 
 // #region 键展示
-// 主列表扫描超阈值时临时平铺，扫完后恢复；收藏区键少，仍跟设置走
-const keyShowTree = computed(() => {
-  if (!favoriteMode.value && forceListForLargeKeys.value) return false
-  return meTauri.settings.keyShow === 'tree'
-})
+const keyShowTree = computed(() => meTauri.settings.keyShow === 'tree')
 
 const sortByCount = computed({
   get() {
@@ -879,12 +875,6 @@ const showKeyTtl = computed({
 })
 
 function toggleKeyShow(): void {
-  // 临时平铺下切回树形：只改本次浏览，不改设置
-  if (!favoriteMode.value && forceListForLargeKeys.value) {
-    forceListForLargeKeys.value = false
-    keepTreeForLargeKeys.value = true
-    return
-  }
   meTauri.settings.keyShow = keyShowTree.value ? 'list' : 'tree'
 }
 // #endregion
@@ -1439,6 +1429,7 @@ function addKeyOk(redisKey: RedisKey_Deserialize): void {
 function deleteKey(redisKey: RedisKey_Deserialize): void {
   scanBuffer = scanBuffer.filter(rk => !sameRedisKey(rk, redisKey))
   scanSeen.delete(redisKeyId(redisKey))
+  scanLoadedCount.value = scanBuffer.length
   flushScanToUi(true)
   share.redisKey = null
   favFolderPanelRef.value?.applyKeyDelete(redisKey)
@@ -2089,8 +2080,8 @@ async function mockData(): Promise<void> {
           <span v-else-if="inCheckedMode"
             >{{ checkedKeyList.length }} / {{ filterKeyList.length }}</span
           >
-          <span v-else-if="searchMode">{{ keyList.length }} / {{ searchTotal }}</span>
-          <span v-else-if="!favoriteMode">{{ filterKeyList.length }} / {{ keyList.length }}</span>
+          <span v-else-if="searchMode">{{ shownKeyCount }} / {{ searchTotal }}</span>
+          <span v-else-if="!favoriteMode">{{ shownFilterCount }} / {{ shownKeyCount }}</span>
         </el-text>
       </div>
 
