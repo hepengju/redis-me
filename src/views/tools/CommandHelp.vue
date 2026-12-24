@@ -6,7 +6,14 @@ import { useI18n } from 'vue-i18n'
 import type { MeColumn, MeFilterValue } from '@/components/me-table/column'
 import { commandHelp, type CommandHelpRow } from '@/locales/cmd'
 import { isZh } from '@/utils/app/util'
-import { formatCommandSince, sortCommandSinceDesc } from '@/utils/redis/redis-version'
+import {
+  commandMatchesSinceFilter,
+  commandSinceFilterKeys,
+  commandSinceValkeyDiffers,
+  commandValkeySince,
+  formatCommandSinceFilter,
+  sortCommandSinceFilterKeys,
+} from '@/utils/redis/redis-version'
 // #endregion
 
 // #region 核心状态
@@ -33,12 +40,11 @@ const sinceFilter = ref<MeFilterValue[]>([])
 const readonlyFilter = ref<MeFilterValue[]>([])
 
 const groupList = computed(() => new Set(commandHelp.value.map(row => row.group)))
-// 版本筛选项：展示带产品名，取值仍用裸 since；顺序 Valkey 9.x → Redis 8.x → 共用旧版本
+// 版本筛选项按产品拆开：同一命令可同时命中 Redis 与 Valkey 两侧引入版本
 const sinceFilters = computed(() =>
-  sortCommandSinceDesc([...new Set(commandHelp.value.map(row => row.since))]).map(value => ({
-    text: formatCommandSince(value),
-    value,
-  })),
+  sortCommandSinceFilterKeys([...new Set(commandHelp.value.flatMap(commandSinceFilterKeys))]).map(
+    value => ({ text: formatCommandSinceFilter(value), value }),
+  ),
 )
 const readonlyFilters = computed(() => [
   { text: t('redisTerminal.readonlyYes'), value: true },
@@ -53,7 +59,7 @@ const helpFilter = (row: unknown): boolean => {
   const key = keyword.value.toLowerCase().trim()
   if (key && !(r.title.toLowerCase().includes(key) || r.summary.toLowerCase().includes(key)))
     return false
-  if (sinceFilter.value.length && !sinceFilter.value.includes(r.since)) return false
+  if (!commandMatchesSinceFilter(r, sinceFilter.value.map(String))) return false
   if (readonlyFilter.value.length && !readonlyFilter.value.includes(!!r.readonly)) return false
   return true
 }
@@ -89,12 +95,20 @@ const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
     key: 'since',
     prop: 'since',
     title: t('redisTerminal.since'),
-    width: 114,
-    align: 'right',
+    width: 88,
     sortable: false,
-    formatter: row => formatCommandSince(row.since),
+    // Valkey 独有命令 Redis 号为空，展示/导出回落到 Valkey 版本号
+    formatter: row => row.since || commandValkeySince(row),
   },
 ])
+
+/** Valkey 与 Redis 引入版本不一致时的悬停说明 */
+function sinceValkeyTip(row: CommandHelpRow): string {
+  const valkey = commandValkeySince(row)
+  return valkey
+    ? t('redisTerminal.sinceValkey', { version: valkey })
+    : t('redisTerminal.sinceValkeyUnsupported')
+}
 // #endregion
 
 // #region 面板操作
@@ -155,6 +169,18 @@ defineExpose({ open, close })
           <template #cell-key="{ row }">
             <me-website to="command" :command="row.key" :label="row.key" />
           </template>
+          <!-- 版本列显示 Redis 号；Valkey 独有则用 info 色显示 Valkey 号。不一致时带图标，悬停看 Valkey 说明 -->
+          <template #cell-since="{ row }">
+            <span class="since-cell" :class="{ 'since-valkey-only': !row.since }">
+              {{ row.since || commandValkeySince(row) }}
+              <me-icon
+                v-if="commandSinceValkeyDiffers(row)"
+                icon="el-icon-info-filled"
+                :info="sinceValkeyTip(row)"
+                placement="top"
+                :show-after="200" />
+            </span>
+          </template>
           <!-- 列头筛选：标题 + 下拉面板（v2 无内置筛选 UI） -->
           <template #header-readonly>
             <me-column-filter
@@ -165,7 +191,6 @@ defineExpose({ open, close })
           </template>
           <template #header-since>
             <me-column-filter
-              class="since-filter"
               v-model="sinceFilter"
               :title="t('redisTerminal.since')"
               :options="sinceFilters" />
@@ -187,10 +212,19 @@ defineExpose({ open, close })
     color: var(--el-color-primary);
   }
 
-  // 版本列右对齐，让 6.0.0 与 Valkey 9.2.0 的版本号右缘对齐
-  :deep(.since-filter) {
-    width: 100%;
-    justify-content: flex-end;
+  .since-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    :deep(.el-icon) {
+      color: inherit;
+    }
+  }
+
+  // Valkey 独有：版本号与图标同用 info 色
+  .since-valkey-only {
+    color: var(--el-color-info);
   }
 }
 </style>

@@ -3,7 +3,10 @@ export interface CommandHelpRow {
   title: string
   group: string
   summary: string
+  /** Redis 引入版本；≤7.2 为分叉前共用。Valkey 独有命令为空串 */
   since: string
+  /** Valkey 引入版本。未填：since≤7.2 视为与 since 相同，否则视为 Valkey 不支持 */
+  valkeySince?: string
   usage: string
   description?: string
   /** 只读模式下是否允许执行（由 isReadonlyCommand 派生） */
@@ -32,7 +35,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'ACL DELROLE',
     group: 'server',
     summary: 'Deletes one or more ACL roles. Fails if any role is assigned to a user.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'ACL DELROLE rolename [rolename ...]',
   },
   {
@@ -48,7 +52,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'ACL DIGEST',
     group: 'server',
     summary: 'Returns a fingerprint of the ACL rules currently in effect.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'ACL DIGEST',
   },
   {
@@ -72,7 +77,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'ACL GETROLE',
     group: 'server',
     summary: 'Returns the ACL rules of an ACL role.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'ACL GETROLE rolename',
   },
   {
@@ -120,7 +126,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'ACL ROLES',
     group: 'server',
     summary: 'Lists all ACL roles.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'ACL ROLES',
   },
   {
@@ -136,7 +143,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'ACL SETROLE',
     group: 'server',
     summary: 'Creates and modifies an ACL role and its rules.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'ACL SETROLE rolename [rule [rule ...]]',
   },
   {
@@ -1190,6 +1198,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'cluster',
     summary: 'Return an array of slot usage statistics for slots assigned to the current node.',
     since: '8.2.0',
+    valkeySince: '8.0.0',
     usage:
       'CLUSTER SLOT-STATS <SLOTSRANGE start-slot end-slot | ORDERBY metric\n  [LIMIT limit] [ASC | DESC]>',
   },
@@ -1206,7 +1215,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'CLUSTERSCAN',
     group: 'cluster',
     summary: 'Iterates over the keys in the cluster.',
-    since: '9.1.0',
+    since: '',
+    valkeySince: '9.1.0',
     usage: 'CLUSTERSCAN cursor [MATCH match-pattern] [COUNT count] [TYPE type] [SLOT slot]',
   },
   {
@@ -1351,7 +1361,8 @@ export const enCommands: CommandHelpRow[] = [
     group: 'server',
     summary:
       'Returns metadata for configuration parameters that match one or more glob-style patterns.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'CONFIG INFO pattern [pattern ...]',
   },
   {
@@ -1434,6 +1445,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'string',
     summary: 'Conditionally removes the specified key based on value or hash digest comparison.',
     since: '8.4.0',
+    valkeySince: '9.2.0',
     usage:
       'DELEX key [IFEQ ifeq-value | IFNE ifne-value | IFDEQ ifdeq-digest |\n  IFDNE ifdne-digest]',
   },
@@ -2086,6 +2098,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Set expiry for hash field using relative time to expire (seconds)',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HEXPIRE key seconds [NX | XX | GT | LT] FIELDS numfields field\n  [field ...]',
   },
   {
@@ -2094,6 +2107,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Set expiry for hash field using an absolute Unix timestamp (seconds)',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage:
       'HEXPIREAT key unix-time-seconds [NX | XX | GT | LT] FIELDS numfields\n  field [field ...]',
   },
@@ -2103,6 +2117,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Returns the expiration time of a hash field as a Unix timestamp, in seconds.',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HEXPIRETIME key FIELDS numfields field [field ...]',
   },
   {
@@ -2127,6 +2142,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Returns the value of a field and deletes it from the hash.',
     since: '8.0.0',
+    valkeySince: '9.1.0',
     usage: 'HGETDEL key FIELDS numfields field [field ...]',
   },
   {
@@ -2136,6 +2152,7 @@ export const enCommands: CommandHelpRow[] = [
     summary:
       'Get the value of one or more fields of a given hash key, and optionally set their expiration.',
     since: '8.0.0',
+    valkeySince: '9.0.0',
     usage:
       'HGETEX key [EX seconds | PX milliseconds | EXAT unix-time-seconds |\n  PXAT unix-time-milliseconds | PERSIST] FIELDS numfields field\n  [field ...]',
   },
@@ -2235,7 +2252,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'HOTKEYS',
     group: 'server',
     summary: 'A container for hot key commands.',
-    since: '9.2.0',
+    since: '8.6.0',
+    valkeySince: '9.2.0',
     usage: 'HOTKEYS',
   },
   {
@@ -2244,7 +2262,8 @@ export const enCommands: CommandHelpRow[] = [
     group: 'server',
     summary:
       'Get the hottest keys from the last completed window, ordered by estimated QPS descending.',
-    since: '9.2.0',
+    since: '8.6.0',
+    valkeySince: '9.2.0',
     usage: 'HOTKEYS GET',
   },
   {
@@ -2252,7 +2271,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'HOTKEYS HELP',
     group: 'server',
     summary: 'Shows helpful text about the different subcommands.',
-    since: '9.2.0',
+    since: '8.6.1',
+    valkeySince: '9.2.0',
     usage: 'HOTKEYS HELP',
   },
   {
@@ -2260,7 +2280,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'HOTKEYS RESET',
     group: 'server',
     summary: 'Reset all hot key statistics and history.',
-    since: '9.2.0',
+    since: '8.6.0',
+    valkeySince: '9.2.0',
     usage: 'HOTKEYS RESET',
   },
   {
@@ -2269,6 +2290,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Removes the expiration time for each specified field',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HPERSIST key FIELDS numfields field [field ...]',
   },
   {
@@ -2277,6 +2299,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Set expiry for hash field using relative time to expire (milliseconds)',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HPEXPIRE key milliseconds [NX | XX | GT | LT] FIELDS numfields field\n  [field ...]',
   },
   {
@@ -2285,6 +2308,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Set expiry for hash field using an absolute Unix timestamp (milliseconds)',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage:
       'HPEXPIREAT key unix-time-milliseconds [NX | XX | GT | LT]\n  FIELDS numfields field [field ...]',
   },
@@ -2294,6 +2318,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Returns the expiration time of a hash field as a Unix timestamp, in msec.',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HPEXPIRETIME key FIELDS numfields field [field ...]',
   },
   {
@@ -2302,6 +2327,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Returns the TTL in milliseconds of a hash field.',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HPTTL key FIELDS numfields field [field ...]',
   },
   {
@@ -2335,6 +2361,7 @@ export const enCommands: CommandHelpRow[] = [
     summary:
       'Set the value of one or more fields of a given hash key, and optionally set their expiration.',
     since: '8.0.0',
+    valkeySince: '9.0.0',
     usage:
       'HSETEX key [FNX | FXX] [EX seconds | PX milliseconds |\n  EXAT unix-time-seconds | PXAT unix-time-milliseconds | KEEPTTL]\n  FIELDS numfields field value [field value ...]',
   },
@@ -2360,6 +2387,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'hash',
     summary: 'Returns the TTL in seconds of a hash field.',
     since: '7.4.0',
+    valkeySince: '9.0.0',
     usage: 'HTTL key FIELDS numfields field [field ...]',
   },
   {
@@ -2404,6 +2432,7 @@ export const enCommands: CommandHelpRow[] = [
     summary:
       "Increments the numeric value of a key by a number and sets its expiration time. Uses 0 as initial value if the key doesn't exist.",
     since: '8.8.0',
+    valkeySince: '9.2.0',
     usage:
       'INCREX key [BYFLOAT increment | BYINT increment]\n   [LBOUND lowerbound] [UBOUND upperbound] [SATURATE]\n   [EX seconds | PX milliseconds | EXAT unix-time-seconds| PXAT unix-time-milliseconds | PERSIST] [ENX]',
   },
@@ -2992,6 +3021,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'string',
     summary: 'Atomically sets multiple string keys with a shared expiration in a single operation.',
     since: '8.4.0',
+    valkeySince: '9.1.0',
     usage:
       'MSETEX numkeys key value [key value ...] [NX | XX] [EX seconds |\n  PX milliseconds | EXAT unix-time-seconds |\n  PXAT unix-time-milliseconds | KEEPTTL]',
   },
@@ -3139,7 +3169,8 @@ export const enCommands: CommandHelpRow[] = [
     group: 'pathhash',
     summary:
       'Deletes fields or the complete payload at a path in a path hash. Deletes the key if the last path was removed.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHDEL key path [field [field ...]]',
   },
   {
@@ -3147,7 +3178,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHGET',
     group: 'pathhash',
     summary: 'Returns one or more fields from an exact path in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHGET key path field [field ...]',
   },
   {
@@ -3155,7 +3187,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHGETALL',
     group: 'pathhash',
     summary: 'Returns all field-value pairs at an exact path in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHGETALL key path',
   },
   {
@@ -3163,7 +3196,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHMGET',
     group: 'pathhash',
     summary: 'Returns fields from multiple exact paths in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage:
       'PHMGET key path FIELDS numfields field [field ...] [path FIELDS numfields field [field ...] ...]',
   },
@@ -3172,7 +3206,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHMSET',
     group: 'pathhash',
     summary: 'Atomically sets fields across multiple paths in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage:
       'PHMSET key path FIELDS numfields field value [field value ...] [path FIELDS numfields field value [field value ...] ...]',
   },
@@ -3181,7 +3216,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHPATHCOUNT',
     group: 'pathhash',
     summary: 'Returns the number of paths in a path hash, optionally limited to a prefix.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHPATHCOUNT key [PREFIX prefix]',
   },
   {
@@ -3190,7 +3226,8 @@ export const enCommands: CommandHelpRow[] = [
     group: 'pathhash',
     summary:
       'Deletes a path in a path hash, optionally including all paths with that byte prefix. Deletes the key if the last path was removed.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHPATHDEL key path [WITHSUBPATHS]',
   },
   {
@@ -3198,7 +3235,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHPATHEXISTS',
     group: 'pathhash',
     summary: 'Tests whether an exact logical path exists in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHPATHEXISTS key path',
   },
   {
@@ -3206,7 +3244,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHPATHSCAN',
     group: 'pathhash',
     summary: 'Incrementally traverses paths in a path hash in lexicographic order.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHPATHSCAN key cursor [PREFIX prefix] [COUNT count]',
   },
   {
@@ -3215,7 +3254,8 @@ export const enCommands: CommandHelpRow[] = [
     group: 'pathhash',
     summary:
       'Returns stored ancestor prefixes of a query in a path hash, from longest to shortest.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage:
       'PHPREFIXES key query [LENGTHS] [WITHVALUES | FIELDS numfields field [field ...]] [COUNT count] [MAXPATHLEN max-path-bytes] [EXCLUDESELF]',
   },
@@ -3224,7 +3264,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHSCAN',
     group: 'pathhash',
     summary: 'Iterates over fields and values at an exact path in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHSCAN key path cursor [MATCH pattern] [COUNT count]',
   },
   {
@@ -3232,7 +3273,8 @@ export const enCommands: CommandHelpRow[] = [
     title: 'PHSET',
     group: 'pathhash',
     summary: 'Atomically sets one or more fields at a path in a path hash.',
-    since: '9.2.0',
+    since: '',
+    valkeySince: '9.2.0',
     usage: 'PHSET key path [FNX | FXX] FIELDS numfields field value [field value ...]',
   },
   {
@@ -4553,6 +4595,7 @@ export const enCommands: CommandHelpRow[] = [
     summary:
       'Acknowledges and conditionally deletes one or multiple entries for a stream consumer group.',
     since: '8.2.0',
+    valkeySince: '9.2.0',
     usage: 'XACKDEL key group [KEEPREF | DELREF | ACKED] IDS numids id [id ...]',
   },
   {
@@ -4597,6 +4640,7 @@ export const enCommands: CommandHelpRow[] = [
     group: 'stream',
     summary: 'Deletes one or multiple entries from the stream.',
     since: '8.2.0',
+    valkeySince: '9.2.0',
     usage: 'XDELEX key [KEEPREF | DELREF | ACKED] IDS numids id [id ...]',
   },
   {

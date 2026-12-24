@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import {
+  commandMatchesSinceFilter,
+  commandSinceFilterKeys,
+  commandSinceValkeyDiffers,
   compareVersionLabel,
-  formatCommandSince,
+  formatCommandHelpSince,
+  formatCommandSinceFilter,
   pickVersionAtOrBelow,
-  sortCommandSinceDesc,
+  sortCommandSinceFilterKeys,
   sortVersionsDesc,
 } from '@/utils/redis/redis-version'
 
@@ -48,26 +52,67 @@ describe('compareVersionLabel', () => {
   })
 })
 
-describe('formatCommandSince', () => {
-  it('8.x 标 Redis，9.x 标 Valkey，更早版本保持裸版本号', () => {
-    expect(formatCommandSince('8.12.0')).toBe('Redis 8.12.0')
-    expect(formatCommandSince('8.0.0')).toBe('Redis 8.0.0')
-    expect(formatCommandSince('9.2.0')).toBe('Valkey 9.2.0')
-    expect(formatCommandSince('9.1.0')).toBe('Valkey 9.1.0')
-    expect(formatCommandSince('7.4.0')).toBe('7.4.0')
-    expect(formatCommandSince('6.2.0')).toBe('6.2.0')
+describe('formatCommandHelpSince', () => {
+  it('分叉前共用裸版本号，分叉后按产品标注', () => {
+    expect(formatCommandHelpSince({ since: '7.2.0' })).toBe('7.2.0')
+    expect(formatCommandHelpSince({ since: '6.2.0' })).toBe('6.2.0')
+    expect(formatCommandHelpSince({ since: '7.4.0', valkeySince: '9.0.0' })).toBe(
+      'Redis 7.4.0 / Valkey 9.0.0',
+    )
+    expect(formatCommandHelpSince({ since: '8.8.0' })).toBe('Redis 8.8.0')
+    expect(formatCommandHelpSince({ since: '', valkeySince: '9.2.0' })).toBe('Valkey 9.2.0')
+    expect(formatCommandHelpSince({ since: '8.2.0', valkeySince: '8.0.0' })).toBe(
+      'Redis 8.2.0 / Valkey 8.0.0',
+    )
   })
 })
 
-describe('sortCommandSinceDesc', () => {
-  it('先 Valkey 9.x，再 Redis 8.x，最后共用旧版本', () => {
-    expect(sortCommandSinceDesc(['8.12.0', '7.4.0', '9.1.0', '8.0.0', '9.2.0', '7.2.0'])).toEqual([
-      '9.2.0',
-      '9.1.0',
-      '8.12.0',
-      '8.0.0',
-      '7.4.0',
-      '7.2.0',
+describe('commandSinceFilterKeys', () => {
+  it('共用版本只出一项，分叉后按产品拆开', () => {
+    expect(commandSinceFilterKeys({ since: '7.2.0' })).toEqual(['shared:7.2.0'])
+    expect(commandSinceFilterKeys({ since: '7.4.0', valkeySince: '9.0.0' })).toEqual([
+      'redis:7.4.0',
+      'valkey:9.0.0',
     ])
+    expect(commandSinceFilterKeys({ since: '8.8.0' })).toEqual(['redis:8.8.0'])
+    expect(commandSinceFilterKeys({ since: '', valkeySince: '9.2.0' })).toEqual(['valkey:9.2.0'])
+  })
+
+  it('筛选项按 Redis、Valkey、共用旧版本分组，组内降序', () => {
+    expect(
+      sortCommandSinceFilterKeys([
+        'shared:7.2.0',
+        'redis:7.4.0',
+        'valkey:9.1.0',
+        'redis:8.12.0',
+        'valkey:9.2.0',
+        'shared:7.0.0',
+      ]),
+    ).toEqual([
+      'redis:8.12.0',
+      'redis:7.4.0',
+      'valkey:9.2.0',
+      'valkey:9.1.0',
+      'shared:7.2.0',
+      'shared:7.0.0',
+    ])
+    expect(formatCommandSinceFilter('redis:7.4.0')).toBe('Redis 7.4.0')
+    expect(formatCommandSinceFilter('valkey:9.0.0')).toBe('Valkey 9.0.0')
+    expect(formatCommandSinceFilter('shared:7.2.0')).toBe('7.2.0')
+  })
+
+  it('同一命令可被 Redis 或 Valkey 版本筛中', () => {
+    const hexpire = { since: '7.4.0', valkeySince: '9.0.0' }
+    expect(commandMatchesSinceFilter(hexpire, ['redis:7.4.0'])).toBe(true)
+    expect(commandMatchesSinceFilter(hexpire, ['valkey:9.0.0'])).toBe(true)
+    expect(commandMatchesSinceFilter(hexpire, ['redis:8.0.0'])).toBe(false)
+    expect(commandMatchesSinceFilter({ since: '7.2.0' }, ['shared:7.2.0'])).toBe(true)
+  })
+
+  it('Valkey 版本与 Redis 不一致时需要提示', () => {
+    expect(commandSinceValkeyDiffers({ since: '7.2.0' })).toBe(false)
+    expect(commandSinceValkeyDiffers({ since: '7.4.0', valkeySince: '9.0.0' })).toBe(true)
+    expect(commandSinceValkeyDiffers({ since: '8.8.0' })).toBe(true)
+    expect(commandSinceValkeyDiffers({ since: '', valkeySince: '9.2.0' })).toBe(true)
   })
 })

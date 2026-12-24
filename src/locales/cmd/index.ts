@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 
 import i18n, { type AppLocale } from '@/locales'
-import { formatCommandSince } from '@/utils/redis/redis-version'
+import { formatCommandHelpSince } from '@/utils/redis/redis-version'
 
 import { enCommands, type CommandHelpRow } from './en'
 import { redisCmdSummaryZhCn } from './zh-cn'
@@ -713,7 +713,7 @@ function withReadonly(cmd: CommandHelpRow): CommandHelpRow {
 
 const enHelp: CommandHelpRow[] = enCommands.map(cmd => {
   const row = withReadonly(cmd)
-  row.description = `${row.summary} @since ${formatCommandSince(row.since)} [${row.group}]`
+  row.description = `${row.summary} @since ${formatCommandHelpSince(row)} [${row.group}]`
   return row
 })
 
@@ -731,7 +731,7 @@ function commandHelpFor(locale: string): CommandHelpRow[] {
     return {
       ...cmd,
       summary,
-      description: `${summary} @since ${formatCommandSince(cmd.since)} ${groupOf(cmd.group)}`,
+      description: `${summary} @since ${formatCommandHelpSince(cmd)} ${groupOf(cmd.group)}`,
     }
   })
 }

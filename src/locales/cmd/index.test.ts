@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import { isReadonlyCommand, parseCommandName } from '@/locales/cmd'
+import { enCommands } from '@/locales/cmd/en'
+import { formatCommandHelpSince, isSharedCommandSince } from '@/utils/redis/redis-version'
 
 describe('parseCommandName', () => {
   it('空命令', () => {
@@ -61,5 +63,23 @@ describe('isReadonlyCommand', () => {
     expect(isReadonlyCommand('FT._LIST')).toBe(true)
     expect(isReadonlyCommand('FT.CREATE idx ON HASH PREFIX 1 u: SCHEMA t TEXT')).toBe(false)
     expect(isReadonlyCommand('FT.DROPINDEX idx')).toBe(false)
+  })
+})
+
+describe('命令帮助版本字段', () => {
+  it('Valkey 独有命令 since 为空且带 valkeySince；分叉后 Redis 命令不把 7.4 当成共用', () => {
+    const byKey = Object.fromEntries(enCommands.map(row => [row.key, row]))
+    expect(byKey['ACL SETROLE']).toMatchObject({ since: '', valkeySince: '9.2.0' })
+    expect(formatCommandHelpSince(byKey['ACL SETROLE']!)).toBe('Valkey 9.2.0')
+    expect(byKey.HEXPIRE).toMatchObject({ since: '7.4.0', valkeySince: '9.0.0' })
+    expect(formatCommandHelpSince(byKey.HEXPIRE!)).toBe('Redis 7.4.0 / Valkey 9.0.0')
+    expect(byKey.HGETDEL).toMatchObject({ since: '8.0.0', valkeySince: '9.1.0' })
+    expect(byKey.MSETEX).toMatchObject({ since: '8.4.0', valkeySince: '9.1.0' })
+    expect(byKey['CLUSTER SLOT-STATS']).toMatchObject({ since: '8.2.0', valkeySince: '8.0.0' })
+    expect(formatCommandHelpSince(byKey.VADD!)).toBe('Redis 8.0.0')
+    expect(isSharedCommandSince(byKey.GET!.since)).toBe(true)
+    for (const row of enCommands) {
+      if (!row.since) expect(row.valkeySince, row.key).toBeTruthy()
+    }
   })
 })

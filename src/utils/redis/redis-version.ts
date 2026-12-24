@@ -27,26 +27,79 @@ export function sortVersionsDesc(versions: string[]): string[] {
   return [...versions].sort((a, b) => compareVersionLabel(b, a))
 }
 
-/**
- * 命令帮助里的 since 仍存裸版本号。
- * 8.x 起 Redis 与 Valkey 版本线分开：8.x 标 Redis，9.x 标 Valkey；7.4 及更早两边共用，不加前缀。
- */
-export function formatCommandSince(since: string): string {
-  const major = parseVersionNums(since)[0] ?? 0
-  if (major >= 9) return `Valkey ${since}`
-  if (major >= 8) return `Redis ${since}`
-  return since
+/** 命令帮助版本字段：since 为 Redis / 分叉前版本，valkeySince 仅在 Valkey 不同或独有时填写 */
+export interface CommandSinceFields {
+  since: string
+  valkeySince?: string
 }
 
-/** 命令版本筛选项：Valkey 9.x → Redis 8.x → 共用旧版本，各组内按版本降序 */
-export function sortCommandSinceDesc(versions: string[]): string[] {
-  const rank = (since: string) => {
-    const major = parseVersionNums(since)[0] ?? 0
-    if (major >= 9) return 2
-    if (major >= 8) return 1
+/** 分叉前（≤7.2）两边共用同一引入版本 */
+export function isSharedCommandSince(since: string): boolean {
+  return !!since && compareVersionLabel(since, '7.2.999') <= 0
+}
+
+/** Valkey 引入版本：显式 valkeySince，或分叉前与 since 相同 */
+export function commandValkeySince(row: CommandSinceFields): string {
+  if (row.valkeySince) return row.valkeySince
+  return isSharedCommandSince(row.since) ? row.since : ''
+}
+
+/** Valkey 引入版本与 Redis 不一致（含仅一侧支持）时，列表用图标提示 */
+export function commandSinceValkeyDiffers(row: CommandSinceFields): boolean {
+  return commandValkeySince(row) !== row.since
+}
+
+/**
+ * 命令列表 Since 展示：
+ * 分叉前共用裸版本号；仅一侧有则带产品名；两边都有且版本不同则并列写出。
+ */
+export function formatCommandHelpSince(row: CommandSinceFields): string {
+  const redis = row.since
+  const valkey = commandValkeySince(row)
+  if (redis && valkey && redis === valkey && isSharedCommandSince(redis)) return redis
+  if (redis && valkey) return `Redis ${redis} / Valkey ${valkey}`
+  if (redis) return `Redis ${redis}`
+  if (valkey) return `Valkey ${valkey}`
+  return ''
+}
+
+/** 筛选项取值：shared:7.2.0 / redis:7.4.0 / valkey:9.0.0 */
+export function commandSinceFilterKeys(row: CommandSinceFields): string[] {
+  const keys: string[] = []
+  if (isSharedCommandSince(row.since)) keys.push(`shared:${row.since}`)
+  else if (row.since) keys.push(`redis:${row.since}`)
+  const valkey = commandValkeySince(row)
+  if (valkey && !isSharedCommandSince(row.since)) keys.push(`valkey:${valkey}`)
+  return keys
+}
+
+export function formatCommandSinceFilter(key: string): string {
+  const sep = key.indexOf(':')
+  const product = sep >= 0 ? key.slice(0, sep) : 'shared'
+  const version = sep >= 0 ? key.slice(sep + 1) : key
+  if (product === 'redis') return `Redis ${version}`
+  if (product === 'valkey') return `Valkey ${version}`
+  return version
+}
+
+/** 筛选项顺序：Redis 分叉后 → Valkey 分叉后 → 共用旧版本，各组内按版本降序 */
+export function sortCommandSinceFilterKeys(keys: string[]): string[] {
+  const rank = (key: string) => {
+    if (key.startsWith('redis:')) return 2
+    if (key.startsWith('valkey:')) return 1
     return 0
   }
-  return [...versions].sort((a, b) => rank(b) - rank(a) || compareVersionLabel(b, a))
+  return [...keys].sort(
+    (a, b) =>
+      rank(b) - rank(a) ||
+      compareVersionLabel(b.slice(b.indexOf(':') + 1), a.slice(a.indexOf(':') + 1)),
+  )
+}
+
+export function commandMatchesSinceFilter(row: CommandSinceFields, selected: string[]): boolean {
+  if (!selected.length) return true
+  const keys = new Set(commandSinceFilterKeys(row))
+  return selected.some(key => keys.has(key))
 }
 
 /**
