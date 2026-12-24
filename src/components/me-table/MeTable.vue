@@ -10,7 +10,7 @@
 // 列描述 searchable + 顶层 keyword prop 声明关键词搜索：MeTable 在排序前列筛选前按展示文本（含 formatter）包含匹配，页面直接传全量 data 即可。
 // 顶层 filter prop 传入行谓词：承接「全部/差异」「分类下拉」等对同一批行的业务预筛；配合 data 传全量，总数默认取 data.length，页面无需再传 total。
 // 表头点击三态循环 asc → desc → 无（对齐 el-table）；v2 原生仅 asc↔desc，取消态由本组件拦下。
-// 表内 footer 固定行：总数 + 可选 #footer-center（居中摘要）+ #footer 插槽（调用方主动作，右侧紧邻导出）+「…」导出菜单贴右。
+// 表内 footer 固定行：总数 + 可选 #footer-total（紧挨总数）+ 可选 #footer-center（居中摘要）+ #footer 插槽（调用方主动作，右侧紧邻导出）+「…」导出菜单贴右。
 import type { TableV2Instance } from 'element-plus'
 import { orderBy } from 'element-plus/es/components/table/src/util.mjs'
 import type { StyleValue } from 'vue'
@@ -501,9 +501,12 @@ defineExpose({
             </template>
             <template #footer>
               <div class="me-table-footer" :class="{ 'has-center': !!$slots['footer-center'] }">
-                <!-- 整行在 40px 行高里居中；行内三块底边对齐，避免较小字号的摘要显得偏高 -->
+                <!-- 整行在 40px 行高里垂直居中 -->
                 <div class="me-table-footer-line">
-                  <span class="me-table-total">{{ footerTotalText }}</span>
+                  <div class="me-table-total">
+                    <span>{{ footerTotalText }}</span>
+                    <slot name="footer-total" />
+                  </div>
                   <!-- 居中摘要：有内容时总数与右侧操作不再抢中间空位 -->
                   <div v-if="$slots['footer-center']" class="me-table-footer-center">
                     <slot name="footer-center" />
@@ -561,10 +564,10 @@ defineExpose({
     // v2 footer 默认透明而表体刷 --el-bg-color，弹框内叠底底色不同会出色差带，对齐表体
     background-color: var(--el-bg-color);
 
-    // 总数、摘要、右侧图标按底边对齐（垂直居中时较小字号的摘要基线会偏高）
+    // 总数、摘要、右侧图标垂直居中（左侧可放输入框，底边对齐会把图标压低）
     .me-table-footer-line {
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       gap: 4px;
       width: 100%;
       min-width: 0;
@@ -573,6 +576,8 @@ defineExpose({
     .me-table-total {
       flex: 1;
       min-width: 0;
+      display: flex;
+      align-items: center;
     }
 
     // 有居中摘要时，总数和右区按内容收缩，中间槽占满剩余宽度并居中省略
@@ -596,7 +601,7 @@ defineExpose({
     .me-table-footer-actions {
       flex-shrink: 0;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       gap: 8px;
     }
 
@@ -605,7 +610,7 @@ defineExpose({
       flex: 1;
       min-width: 0;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: flex-end;
       gap: 8px;
     }

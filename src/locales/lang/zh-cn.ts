@@ -417,6 +417,8 @@ export default {
     exportEmpty: '暂无数据',
     total: '共 {total} 条',
     totalFiltered: '共 {filtered} / {total} 条',
+    maxRows: '上限',
+    maxRowsTip: '表格最多保留的条数，超出后丢弃最旧记录',
     filterReset: '重置',
   },
 

@@ -5,9 +5,10 @@ import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { MeColumn } from '@/components/me-table/column'
+import MeRealtimeMaxRows from '@/components/MeRealtimeMaxRows.vue'
 import { shareProvideKey } from '@/types/me-interface'
 import { meCommands, meCommandsQuiet, meConfirm, meCopy, meOk } from '@/utils/app/util'
-import { createRealtimeStream } from '@/utils/redis/realtime-stream'
+import { createRealtimeStream, REALTIME_MAX_ROWS_DEFAULT } from '@/utils/redis/realtime-stream'
 import { enrichNodeList } from '@/utils/redis/redis-display'
 // #endregion
 
@@ -40,8 +41,7 @@ const keyword = ref('')
 const subscribing = ref(false)
 const loading = ref(false)
 
-// 实时流软上限，防止长时间不清空撑爆内存 / 拖慢虚拟列表（与 CommandLog 同思路，阈值更宽）
-const MAX_ROWS = 10000
+const maxRows = ref(REALTIME_MAX_ROWS_DEFAULT)
 
 // 与 Tauri `notify` 事件单条（NotifyEvent）一致；payload 是一批
 interface NotifyRow {
@@ -53,7 +53,7 @@ interface NotifyRow {
   event?: string
 }
 // 后端已合批，收到一批立刻并入
-const stream = createRealtimeStream<NotifyRow>({ maxRows: MAX_ROWS })
+const stream = createRealtimeStream<NotifyRow>({ maxRows })
 const dataList = stream.list
 
 // 列描述：单一来源驱动渲染/排序/导出；节点列仅集群显示（单机 node 为空串）；关键词仅匹配键(key)，节点/事件列头筛选由 MeTable 内部处理
@@ -306,6 +306,9 @@ onUnmounted(() => unlisten?.())
     <div class="table">
       <me-table :data="dataList" :keyword="keyword" :columns="notifyColumns" export-name="notify">
         <template #cell-datetime="{ row }">{{ row.datetime?.slice(11) }}</template>
+        <template #footer-total>
+          <MeRealtimeMaxRows v-model="maxRows" />
+        </template>
         <!-- 官网：紧挨合计行「更多」左侧 -->
         <template #footer>
           <me-website to="notify" />

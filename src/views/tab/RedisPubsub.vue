@@ -14,7 +14,7 @@ import {
   meViewToWire,
   type ViewBytesFormat,
 } from '@/utils/codec/format'
-import { createRealtimeStream } from '@/utils/redis/realtime-stream'
+import { createRealtimeStream, REALTIME_MAX_ROWS_DEFAULT } from '@/utils/redis/realtime-stream'
 // #endregion
 
 // #region 核心状态
@@ -28,17 +28,14 @@ const channel = ref('')
 const keyword = ref('')
 const subscribing = ref(false)
 
-// 实时流软上限，防止长时间不清空撑爆内存 / 拖慢虚拟列表（与 CommandLog 同思路，阈值更宽）
-const MAX_ROWS = 10000
-
 interface PubsubRow {
   id?: string
   datetime?: string
   channel?: string
   message?: string
 }
-// 后端已合批，收到一批立刻并入
-const stream = createRealtimeStream<PubsubRow>({ maxRows: MAX_ROWS })
+// 后端已合批，收到一批立刻并入；本页上限固定 1 万
+const stream = createRealtimeStream<PubsubRow>({ maxRows: REALTIME_MAX_ROWS_DEFAULT })
 const dataList = stream.list
 
 // 列描述：时间列导出/悬停保留完整日期时间（取 prop 原值），单元格经 #cell-datetime 只显时分秒（与迁移前一致）

@@ -428,6 +428,8 @@ export default {
     exportEmpty: 'No data',
     total: 'Total {total}',
     totalFiltered: 'Total {filtered} / {total}',
+    maxRows: 'Limit',
+    maxRowsTip: 'Maximum rows kept in the table; older rows are dropped',
     filterReset: 'Reset',
   },
 

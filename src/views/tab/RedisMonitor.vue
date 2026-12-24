@@ -6,9 +6,10 @@ import { useI18n } from 'vue-i18n'
 
 import type { MeColumn } from '@/components/me-table/column'
 import NodeList from '@/components/MeNodeList.vue'
+import MeRealtimeMaxRows from '@/components/MeRealtimeMaxRows.vue'
 import { shareProvideKey } from '@/types/me-interface'
 import { meConfirm, meCommands, meOk } from '@/utils/app/util'
-import { createRealtimeStream } from '@/utils/redis/realtime-stream'
+import { createRealtimeStream, REALTIME_MAX_ROWS_DEFAULT } from '@/utils/redis/realtime-stream'
 // #endregion
 
 // #region 核心状态
@@ -21,8 +22,7 @@ const node = ref('')
 const keyword = ref('')
 const monitoring = ref(false)
 
-// 实时流软上限，防止长时间不清空撑爆内存 / 拖慢虚拟列表（与 CommandLog 同思路，阈值更宽）
-const MAX_ROWS = 10000
+const maxRows = ref(REALTIME_MAX_ROWS_DEFAULT)
 
 // 与 Tauri `monitor` 事件单条一致（表格列 datetime / command）；payload 是一批
 interface MonitorRow {
@@ -31,7 +31,7 @@ interface MonitorRow {
   command?: string
 }
 // 后端已合批，收到一批立刻并入
-const stream = createRealtimeStream<MonitorRow>({ maxRows: MAX_ROWS })
+const stream = createRealtimeStream<MonitorRow>({ maxRows })
 const dataList = stream.list
 
 // 列描述：时间列导出/悬停保留完整日期时间（取 prop 原值），单元格经 #cell-datetime 只显时分秒（与迁移前一致）
@@ -123,6 +123,9 @@ onUnmounted(() => tauriUnlisten())
     <div class="table">
       <me-table :data="dataList" :keyword="keyword" :columns="monitorColumns" export-name="monitor">
         <template #cell-datetime="{ row }">{{ row.datetime?.slice(11) }}</template>
+        <template #footer-total>
+          <MeRealtimeMaxRows v-model="maxRows" />
+        </template>
         <!-- 官网：紧挨合计行「更多」左侧 -->
         <template #footer>
           <me-website to="monitor" />
