@@ -24,13 +24,13 @@ const monitoring = ref(false)
 // 实时流软上限，防止长时间不清空撑爆内存 / 拖慢虚拟列表（与 CommandLog 同思路，阈值更宽）
 const MAX_ROWS = 10000
 
-// 与 Tauri `monitor` 事件 payload 一致（表格列 datetime / command）
+// 与 Tauri `monitor` 事件单条一致（表格列 datetime / command）；payload 是一批
 interface MonitorRow {
   id?: string
   datetime?: string
   command?: string
 }
-// 实时流：批量缓冲并入 dataList，避免 MONITOR 高频命令逐条头插拖慢主线程
+// 后端已合批，收到一批立刻并入
 const stream = createRealtimeStream<MonitorRow>({ maxRows: MAX_ROWS })
 const dataList = stream.list
 
@@ -55,7 +55,6 @@ const monitor = async () => {
       unlisten?.()
       await meCommands.monitorStop(share.conn!.id)
       monitoring.value = false
-      stream.flush() // 收尾：把缓冲里剩余命令立即并入，避免停用后丢尾部数据
       meOk(t('redisMonitor.monitorStopped'))
     } else {
       meConfirm(t('redisMonitor.monitorHint'), async () => {
@@ -80,10 +79,10 @@ function clearData() {
 // 监听消息
 let unlisten: (() => void) | null = null
 async function tauriListen() {
-  unlisten = await listen<MonitorRow>('monitor', event => {
-    const payload = event.payload
-    if (payload.id !== share.conn!.id) return
-    stream.push(payload)
+  unlisten = await listen<MonitorRow[]>('monitor', event => {
+    const rows = event.payload
+    if (!rows.length || rows[0].id !== share.conn!.id) return
+    stream.pushBatch(rows)
   })
 }
 

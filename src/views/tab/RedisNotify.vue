@@ -43,7 +43,7 @@ const loading = ref(false)
 // 实时流软上限，防止长时间不清空撑爆内存 / 拖慢虚拟列表（与 CommandLog 同思路，阈值更宽）
 const MAX_ROWS = 10000
 
-// 与 Tauri `notify` 事件 payload（NotifyEvent）一致
+// 与 Tauri `notify` 事件单条（NotifyEvent）一致；payload 是一批
 interface NotifyRow {
   id?: string
   datetime?: string
@@ -52,7 +52,7 @@ interface NotifyRow {
   key?: string
   event?: string
 }
-// 实时流：批量缓冲并入 dataList，避免高频通知逐条头插拖慢主线程
+// 后端已合批，收到一批立刻并入
 const stream = createRealtimeStream<NotifyRow>({ maxRows: MAX_ROWS })
 const dataList = stream.list
 
@@ -185,7 +185,6 @@ const subscribe = async () => {
       unlisten?.()
       await meCommands.notifySubscribeStop(share.conn!.id)
       subscribing.value = false
-      stream.flush() // 收尾：把缓冲里剩余通知立即并入，避免停订后丢尾部消息
       meOk(t('redisNotify.subscribeStopped'))
     } else {
       await tauriListen()
@@ -212,10 +211,10 @@ function clearData() {
 // 监听通知事件（按连接 id 过滤，避免串到别的连接）
 let unlisten: (() => void) | null = null
 async function tauriListen() {
-  unlisten = await listen<NotifyRow>('notify', event => {
-    const payload = event.payload
-    if (payload.id !== share.conn!.id) return
-    stream.push(payload)
+  unlisten = await listen<NotifyRow[]>('notify', event => {
+    const rows = event.payload
+    if (!rows.length || rows[0].id !== share.conn!.id) return
+    stream.pushBatch(rows)
   })
 }
 

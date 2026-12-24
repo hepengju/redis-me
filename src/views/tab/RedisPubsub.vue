@@ -37,7 +37,7 @@ interface PubsubRow {
   channel?: string
   message?: string
 }
-// 实时流：批量缓冲并入 dataList，避免高频消息逐条头插拖慢主线程
+// 后端已合批，收到一批立刻并入
 const stream = createRealtimeStream<PubsubRow>({ maxRows: MAX_ROWS })
 const dataList = stream.list
 
@@ -71,7 +71,6 @@ const subscribe = async () => {
       unlisten?.()
       await meCommands.subscribeStop(share.conn!.id)
       subscribing.value = false
-      stream.flush() // 收尾：把缓冲里剩余消息立即并入，避免停订后丢尾部数据
       meOk(t('redisPubSub.subscribeStopped'))
     } else {
       await tauriListen()
@@ -137,10 +136,10 @@ function clearData() {
 // 监听消息
 let unlisten: (() => void) | null = null
 async function tauriListen() {
-  unlisten = await listen<PubsubRow>('subscribe', event => {
-    const payload = event.payload
-    if (payload.id !== share.conn!.id) return
-    stream.push(payload)
+  unlisten = await listen<PubsubRow[]>('subscribe', event => {
+    const rows = event.payload
+    if (!rows.length || rows[0].id !== share.conn!.id) return
+    stream.pushBatch(rows)
   })
 }
 

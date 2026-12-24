@@ -3,6 +3,7 @@
 //! 走独立的 `notify_running`，与发布订阅 Tab 互不顶掉，可同时订阅。
 
 use crate::client::ops::pubsub::publish0;
+use crate::client::ops::stream_batch::spawn_batch_emitter;
 use crate::model::*;
 use crate::net::conn::set_client_name;
 use crate::support::command_log::CommandLogger;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 /// 在后台线程里订阅键空间通知频道，消息解析成 `NotifyEvent` 通过事件推到前端。
 ///
@@ -46,6 +47,8 @@ pub fn notify_subscribe_node0(
             start.elapsed().as_millis() as u64,
         );
         info!("notify subscribe start: {:?} @ {}", patterns, node);
+        // 读线程只解析入队；刷新线程合批 emit，payload 为 NotifyEvent 数组
+        let tx = spawn_batch_emitter(app_handle, EVENT_NOTIFY);
         while running.load(Relaxed) {
             let response = conn.recv_response()?;
             if let Some(msg) = Msg::from_value(&response) {
@@ -65,9 +68,12 @@ pub fn notify_subscribe_node0(
                     key,
                     event,
                 };
-                let _ = &app_handle.emit(EVENT_NOTIFY, event);
+                if tx.send(event).is_err() {
+                    break;
+                }
             }
         }
+        drop(tx); // 通知刷新线程推出剩余批次
         info!("notify subscribe end: {:?} @ {}", patterns, node);
         Ok(())
     });

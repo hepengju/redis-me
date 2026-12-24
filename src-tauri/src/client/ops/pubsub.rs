@@ -1,3 +1,4 @@
+use crate::client::ops::stream_batch::spawn_batch_emitter;
 use crate::model::*;
 use crate::net::conn::set_client_name;
 use crate::support::command_log::CommandLogger;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 /// 向频道发一条消息。内容按指定编码转成字节。
 pub fn publish0(
@@ -51,9 +52,15 @@ pub fn subscribe0(
             start.elapsed().as_millis() as u64,
         );
         info!("subscribe start: {:?}", patterns);
+        // 读线程只解析入队；刷新线程合批 emit，payload 为 SubscribeEvent 数组
+        let tx = spawn_batch_emitter(app_handle, EVENT_SUBSCRIBE);
         while running.load(Relaxed) {
             let response = conn.recv_response()?;
             if let Some(msg) = Msg::from_value(&response) {
+                // 停止频道只用于唤醒阻塞读，不进表格
+                if msg.get_channel_name() == REDIS_ME_SUBSCRIBE_STOP_CHANNEL {
+                    continue;
+                }
                 let payload: Vec<u8> = msg.get_payload()?;
                 let event = SubscribeEvent {
                     id: id.clone(),
@@ -61,9 +68,12 @@ pub fn subscribe0(
                     channel: msg.get_channel_name().to_string(),
                     message: vec8_to_display_string(&payload),
                 };
-                let _ = &app_handle.emit(EVENT_SUBSCRIBE, event);
+                if tx.send(event).is_err() {
+                    break;
+                }
             }
         }
+        drop(tx); // 通知刷新线程推出剩余批次
         info!("subscribe end: {:?}", patterns);
         Ok(())
     });
@@ -98,6 +108,8 @@ pub fn monitor0(
         conn.send_packed_command(&redis::cmd("MONITOR").get_packed_command())?;
         logger.log_raw(0, "MONITOR", &[], None, start.elapsed().as_millis() as u64);
         info!("monitor start");
+        // 读线程只解析入队；刷新线程合批 emit，payload 为 MonitorEvent 数组
+        let tx = spawn_batch_emitter(app_handle, EVENT_MONITOR);
         while running.load(Relaxed) {
             let response = conn.recv_response()?;
             let command: String = from_redis_value(response)?;
@@ -106,8 +118,11 @@ pub fn monitor0(
                 datetime: Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
                 command,
             };
-            let _ = &app_handle.emit(EVENT_MONITOR, event);
+            if tx.send(event).is_err() {
+                break;
+            }
         }
+        drop(tx); // 通知刷新线程推出剩余批次
         info!("monitor end");
         Ok(())
     });

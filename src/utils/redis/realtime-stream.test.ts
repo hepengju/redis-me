@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 import { effectScope } from 'vue'
 
 import { createRealtimeStream, filterByKeyword } from '@/utils/redis/realtime-stream'
@@ -12,63 +12,46 @@ function runIn<T>(fn: () => T): T {
 }
 
 describe('createRealtimeStream', () => {
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
-
-  it('批量缓冲：一条一批不立即入列，到 flushMs 才并入', () => {
+  it('一批立刻入列，新→旧', () => {
     runIn(() => {
-      const s = createRealtimeStream<Row>({ maxRows: 100, flushMs: 200 })
-      s.push({ k: 'a' })
-      expect(s.list.value).toEqual([])
-      vi.advanceTimersByTime(199)
-      expect(s.list.value).toEqual([])
-      vi.advanceTimersByTime(1)
-      expect(s.list.value).toEqual([{ k: 'a' }])
-    })
-  })
-
-  it('同批多次 push 只调度一次 flush', () => {
-    runIn(() => {
-      const s = createRealtimeStream<Row>({ maxRows: 100, flushMs: 200 })
-      s.push({ k: 'a' })
-      s.push({ k: 'b' })
-      s.push({ k: 'c' })
-      vi.advanceTimersByTime(200)
-      // 新→旧：最后到达的排最前
+      const s = createRealtimeStream<Row>({ maxRows: 100 })
+      s.pushBatch([{ k: 'a' }, { k: 'b' }, { k: 'c' }])
       expect(s.list.value.map(r => r.k)).toEqual(['c', 'b', 'a'])
     })
   })
 
-  it('flush 立即收尾并清空缓冲，不再重复入列', () => {
+  it('后到的批次排在前面', () => {
     runIn(() => {
-      const s = createRealtimeStream<Row>({ maxRows: 100, flushMs: 200 })
-      s.push({ k: 'a' })
-      s.flush()
-      expect(s.list.value).toEqual([{ k: 'a' }])
-      vi.advanceTimersByTime(200)
-      expect(s.list.value).toEqual([{ k: 'a' }])
+      const s = createRealtimeStream<Row>({ maxRows: 100 })
+      s.pushBatch([{ k: 'a' }])
+      s.pushBatch([{ k: 'b' }, { k: 'c' }])
+      expect(s.list.value.map(r => r.k)).toEqual(['c', 'b', 'a'])
+    })
+  })
+
+  it('空批次不改列表引用', () => {
+    runIn(() => {
+      const s = createRealtimeStream<Row>({ maxRows: 100 })
+      s.pushBatch([{ k: 'a' }])
+      const prev = s.list.value
+      s.pushBatch([])
+      expect(s.list.value).toBe(prev)
     })
   })
 
   it('超过 maxRows 丢弃尾部最旧数据', () => {
     runIn(() => {
-      const s = createRealtimeStream<Row>({ maxRows: 3, flushMs: 200 })
-      for (let i = 0; i < 5; i++) s.push({ k: `${i}` })
-      s.flush()
-      // 保留最新 3 条，倒序
+      const s = createRealtimeStream<Row>({ maxRows: 3 })
+      s.pushBatch([{ k: '0' }, { k: '1' }, { k: '2' }, { k: '3' }, { k: '4' }])
       expect(s.list.value.map(r => r.k)).toEqual(['4', '3', '2'])
     })
   })
 
-  it('clear 同时清缓冲与列表', () => {
+  it('clear 清空列表', () => {
     runIn(() => {
-      const s = createRealtimeStream<Row>({ maxRows: 100, flushMs: 200 })
-      s.push({ k: 'a' })
-      s.flush()
-      s.push({ k: 'b' })
+      const s = createRealtimeStream<Row>({ maxRows: 100 })
+      s.pushBatch([{ k: 'a' }])
       s.clear()
-      expect(s.list.value).toEqual([])
-      vi.advanceTimersByTime(200)
       expect(s.list.value).toEqual([])
     })
   })
