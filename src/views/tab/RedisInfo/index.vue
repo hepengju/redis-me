@@ -733,8 +733,7 @@ const latencyMastersTip = computed(() => {
               @click="dialog.config = true"
               type="primary"
               style="vertical-align: baseline"
-              >{{ t('redisInfo.config') }}</el-link
-            >: {{ dic['config_file'] || '--' }} ]
+              >{{ t('redisInfo.config') }}</el-link>: {{ dic['config_file'] || '--' }} ]
           </el-text>
         </div>
       </el-descriptions-item>
