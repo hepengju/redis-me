@@ -82,6 +82,15 @@ const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
   { key: 'summary', prop: 'summary', title: t('redisTerminal.summary'), minWidth: 200 },
   // 列头是筛选面板：整格可点排序会劫持筛选点击，显式关闭（MeTable 默认对有 prop 的列开排序）
   {
+    key: 'since',
+    prop: 'since',
+    title: t('redisTerminal.since'),
+    width: 88,
+    sortable: false,
+    // Valkey 独有命令 Redis 号为空，展示/导出回落到 Valkey 版本号
+    formatter: row => row.since || commandValkeySince(row),
+  },
+  {
     key: 'readonly',
     prop: 'readonly',
     title: t('redisTerminal.readonly'),
@@ -90,15 +99,6 @@ const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
     sortable: false,
     formatter: row =>
       row.readonly ? t('redisTerminal.readonlyYes') : t('redisTerminal.readonlyNo'),
-  },
-  {
-    key: 'since',
-    prop: 'since',
-    title: t('redisTerminal.since'),
-    width: 88,
-    sortable: false,
-    // Valkey 独有命令 Redis 号为空，展示/导出回落到 Valkey 版本号
-    formatter: row => row.since || commandValkeySince(row),
   },
 ])
 
@@ -182,18 +182,18 @@ defineExpose({ open, close })
             </span>
           </template>
           <!-- 列头筛选：标题 + 下拉面板（v2 无内置筛选 UI） -->
+          <template #header-since>
+            <me-column-filter
+              v-model="sinceFilter"
+              :title="t('redisTerminal.since')"
+              :options="sinceFilters" />
+          </template>
           <template #header-readonly>
             <me-column-filter
               v-model="readonlyFilter"
               :title="t('redisTerminal.readonly')"
               :options="readonlyFilters"
               center />
-          </template>
-          <template #header-since>
-            <me-column-filter
-              v-model="sinceFilter"
-              :title="t('redisTerminal.since')"
-              :options="sinceFilters" />
           </template>
           <!-- 官网：紧挨合计行「更多」左侧 -->
           <template #footer>
