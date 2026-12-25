@@ -1,6 +1,6 @@
 # 6.x 更新日志
 
-## [v6.2.0](https://mp.weixin.qq.com/s/iLEY5e56cldvM9iDr5oFmA) - 性能优化 <span class="changelog-date">2026-12-25</span>
+## [v6.2.0 - 性能优化](https://mp.weixin.qq.com/s/iLEY5e56cldvM9iDr5oFmA) <span class="changelog-date">2026-12-25</span>
 
 ### ✨ 新增优化
 
