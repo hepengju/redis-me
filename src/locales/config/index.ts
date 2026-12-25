@@ -13,7 +13,7 @@ export const configTip = localeOverlay(enConfigTip, configTipOverlays)
 // 各 Redis/Valkey 版本下 CONFIG 项的默认取值（字符串，与 CONFIG GET 一致；以 Docker 官方镜像常见默认为基线）。
 // tip 文案见同目录 zh-cn.ts / en.ts；默认值表与 tip 一并从此模块导出。
 //
-// 新增版本时请同步维护（完整清单见 .cursor/rules/redis-valkey-version-support.mdc）：
+// 新增版本时请同步维护（完整清单见 AGENTS.md「Redis / Valkey 新版本配套」）：
 // 1. src/assets/conf/{Version}.conf（「官网默认配置」原文；下拉列表由 import.meta.glob 自动枚举）
 // 2. redisConfDict / valkeyConfDict（表格「默认值」列对比；默认值以 Docker 官方镜像 CONFIG GET 为准）
 // 3. en.ts 为说明底表；其他语言写入 configTipOverlays，缺条回英文

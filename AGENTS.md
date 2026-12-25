@@ -1,40 +1,74 @@
-<!--VITE PLUS START-->
+# RedisME 项目约定
 
-# Using Vite+, the Unified Toolchain for the Web
+## 工具链
 
-This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+- 前端检查与测试：`vp check`、`vp test`。`package.json` 脚本用 `vp run <name>`。
+- 测试从 `vite-plus/test` 引入，配置写在 `vite.config.ts`。
+- `.vue` 类型检查跑 `vp run typecheck:vue`。`typescript` 保持 6.x，供 `vue-tsc` 使用。
+- `zzz` 是个人资料，一般忽略；未主动要求时不当需求来源，也不去改。
 
-Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+## 做完必复核
 
-## Built-in Commands vs Scripts
+完成一段可交付改动后，交给用户验证或提交前先自行复核。
 
-`vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
+- 对照需求：声称的能力都接上，含空值、不支持版本报错、类型 Tag/简称。
+- 路径完整：读写/扫描/删改/复制等分支覆盖新类型或新逻辑；`match` / `supports*` / i18n 无漏改。
+- 对照邻近类型（如 List/Hash）的分页、精确查询、wire 编码。
+- 能跑的 `cargo check`、相关单测、lint 尽量跑；小问题当场修。
+- 回复里简短说明：已复核、顺手修了什么、留给用户手测什么。
+- 用户在验证时，以自检和静态检查为主。
 
-## Imports
+## Git 提交约定
 
-Import `defineConfig` from `vite-plus` in `vite.config.ts`. Import test APIs (`describe`, `it`/`test`, `expect`, `vi`, hooks) from `vite-plus/test`, not from `vitest` or `@jest/globals`. A single `vite-plus` install provides them; `vp test` resolves its bundled Vitest 5 even if `vitest` is not in `package.json`, so run `tsc` and `vp lint` to catch leftover `vitest` imports that npm hoisting masks.
+- 第一行写简短标题，概括这次改动。
+- 空一行后写正文，用条目说明关键行为、边界和影响。
+- 正文写这次实际做了什么。
 
-- Keep test configuration in the `test` block of `vite.config.ts` and remove `vitest.config.*` — Vitest loads `vitest.config.*` before `vite.config.ts` and ignores `test` settings in `vite.config.ts` while it exists.
-- Custom matchers (`expect.extend`): declare methods directly on `interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown>` inside `declare module 'vite-plus/test'` with `import 'vite-plus/test'`. Keeping `declare module 'vitest'` requires a direct `vitest` dependency pinned to Vite+'s exact bundled version. Return `R` for synchronous matchers and `Promise<void>` for asynchronous matchers. Avoid legacy `Assertion<T>` declarations that return the received type, `unknown` or `any`. Keep generic defaults identical or `tsc` reports `TS2428`.
-- Register jest-dom matchers with `import '@testing-library/jest-dom/vitest'` in a file listed in `test.setupFiles` or in each test file that uses them. The root entry targets Jest. For type checking, include the TypeScript setup file in `tsconfig.json` or add `@testing-library/jest-dom/vitest` to `compilerOptions.types`. The `types` entry loads declarations only. With jest-dom `<8` or `TS2428`/`TS2320` in `node_modules` `.d.ts` files, set `skipLibCheck: true` and verify matcher types in `.ts` files with `@ts-expect-error` probes. For global test types without a direct `vitest` dependency, use `"vite-plus/test/globals"` in `tsconfig.json` `types` instead of `"vitest/globals"`.
-- Migrating from Jest? Follow `node_modules/vite-plus/docs/guide/migrate-jest.md`: `vp migrate` does not convert Jest tests or config. Move `jest.config.*` into `test` in `vite.config.ts` (merge `setupFiles` + `setupFilesAfterEnv` into `test.setupFiles`), convert `jest.*` to `vi` from `vite-plus/test`, rewrite `moduleNameMapper` aliases/extension regexes (anchor with `^.*` and absolute paths), remove `'jest'` from `tsconfig` `types`, and uninstall `jest`, `ts-jest`/`babel-jest`, `@types/jest`, and `jest-environment-*`.
+## 功能关键注释
 
-## Running Scripts
+新增或较大改动时，在关键位置补简短中文注释：数据模型的字段含义与空值约定、非显而易见的流程、模块入口、`settings` 新字段用途。自解释命名和与模板重复的说明不用注。
 
-Run TypeScript and JavaScript files with `vpx <file>`, for example `vpx ./scripts/seed.ts --dry-run`. It handles enums, decorators, JSX, and tsconfig `paths`, so do not add `tsx` or `ts-node` to run scripts. `vpx --watch <file>` reruns the file when a file it uses changes, in place of `tsx watch`. `vp node <file>` runs plain Node.js.
+## me-table 列与导出同步
 
-## Tool Versions
+MeTable 的列只通过 `columns`（`MeColumn[]`）描述，同时驱动渲染、排序、导出和 `#cell-${key}` / `#header-${key}` 插槽。
 
-Run `vp toolchain` to show versions and relationships in the active Vite+
-release. Add a tool name to select part of the graph. For example, run
-`vp toolchain vite`. Use `--global` to ignore the local `vite-plus` package. Use
-`vp why <package>` to show the package-manager dependency graph.
+- 增删列、调顺序、条件列都改 `columns`；导出由 `exportMatrixFromColumns` 跟随。
+- `formatter` 是显示与导出文本的单一来源；与 `prop` 原值等价时不要写。
+- 列描述写 `computed<MeColumn<行类型>[]>`，回调里直接用行类型。
+- 链接、标签、图标按钮等才用单元格插槽；`formatter` 仍负责导出与悬停全文。
+- 着色加在列的 `className`；行级着色用 `rowClass`。
+- 默认排序用 `sortable: true`；空值恒排末尾等特殊顺序用 `sortable: 'custom'`。
+- 改完核对界面列、条件列、导出列一致。
 
-## Review Checklist
+## Redis / Valkey 新版本配套
 
-- [ ] Run `vp install` after pulling remote changes and before getting started.
-- [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
-- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
-- [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
+用户要求支持新版本时按本清单做。配置默认值以 Docker 官方镜像 `CONFIG GET *` 为准。
 
-<!--VITE PLUS END-->
+1. **官方 conf**：新增 `src/assets/conf/{Redis|Valkey}{主.次}.conf`。
+2. **默认值字典**：在 `src/locales/config/index.ts` 增加 `RedisX.Y` / `ValkeyX.Y`，与 `CONFIG GET *` 对齐；该版本不再返回的键删掉。
+3. **配置说明**：新键写入 `src/locales/config/en.ts` 与 `zh-cn.ts`。
+4. **命令帮助**：新命令写入 `src/locales/cmd/en.ts`（字母序）和 `zh-cn.ts`。`since` 存 Redis / 分叉前版本；Valkey 不同或独有时再写 `valkeySince`。Valkey 独有命令 `since` 留空串。列表显示 Redis 版本；Valkey 不一致时用图标提示，独有则显示 Valkey 版本。
+5. **只读判定**：新命令补 `commandFlags`。缺 flags 时只读终端会拒绝执行。
+6. **INFO 说明**：新字段写入 `src/locales/info/en.ts` 与 `zh-cn.ts`。`dbN_*`、`io_thread_N`、`engine_N` 在 `lookupInfoTip` 回落到模板。
+7. **能力探测**：`src-tauri/src/support/capabilities.rs` 按产品分别判断。
+8. **测试**：更新 `redis-version.test.ts`、`cmd/index.test.ts`、`capabilities.rs`。跑 `vp check`、`vp test`、`cargo test --lib --manifest-path src-tauri/Cargo.toml`。
+
+已知取舍：Redis 官方镜像的 JSON 模块键历史未收录，要加就连 tip 一起加。`BF.*` / `JSON.*` 等模块命令 flags 仍可能缺失。
+
+```bash
+docker run --rm redis:X.Y redis-cli CONFIG GET '*'
+docker run --rm valkey/valkey:X.Y valkey-cli CONFIG GET '*'
+```
+
+## 发版
+
+用户说 **发版** / **release** 并带版本号时，按下面做。
+
+1. 版本号规范为 `vX.Y.Z`。
+2. 与 `package.json`、`snap/snapcraft.yaml` 的 `version` 对比（这两处无 `v` 前缀）。不一致则指出实际值并停止。`snapcraft.yaml` 改完须先提交并推到 `origin/master`。
+3. 工作区应干净；有未提交改动先告知。`git tag -l` 确认 tag 尚不存在。HEAD 应为待发版提交。
+4. 在 remote `origin` 上打轻量 tag 并推送：`git tag vX.Y.Z`、`git push origin vX.Y.Z`。不要 force，除非用户明确要求。
+5. 推送后触发 `.github/workflows/release.yml`。告知 tag、commit、https://github.com/hepengju/redis-me/actions 。
+6. Snap：GitHub Release 从草稿改为公开后，`.github/workflows/snap.yml` 打包 amd64/arm64 并上传商店 `edge`。本机 `sudo snap install redis-me --edge` 验证后，在 https://snapcraft.io/redis-me/releases 把两个修订发到 `stable`。凭据在 GitHub secret `SNAPCRAFT_STORE_CREDENTIALS`。workflow 失败可在 Actions 里对 `Snap Store` 用同一 tag 重跑。
+
+发版流程不含：改 changelog、提交代码、开 PR、推分支。

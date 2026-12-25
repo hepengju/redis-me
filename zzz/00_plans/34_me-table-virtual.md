@@ -2,7 +2,7 @@
 
 > **实现状态**：未开始
 > **关键代码**：[`src/components/MeTable.vue`](../../src/components/MeTable.vue)（401 行）、20 处 `<me-table>` 调用点、[`src/utils/export.ts`](../../src/utils/export.ts)
-> **关联规则**：[`me-table-export-sync.mdc`](../../.cursor/rules/me-table-export-sync.mdc)（列与 `exportRows` 同步）、[`frontend-simplicity-and-reuse.mdc`](../../.cursor/rules/frontend-simplicity-and-reuse.mdc)（优先复用）
+> **关联规则**：[`AGENTS.md`](../../AGENTS.md) 的「me-table 列与导出同步」
 > **依赖确认**：`element-plus@2.14.6` 已带 `ElTableV2` / `ElAutoResizer`，全量引入无需改构建；项目**没有** `@vitejs/plugin-vue-jsx`，本计划不引入
 
 ## 一句话结论
@@ -271,7 +271,7 @@ total: '共 {total} 条' // en: 'Total {total}'
 
 ### 5.4 导出：抽 composable + 从列描述自动生成
 
-现在 `exportRows` 由 14 个视图各写一份，和模板列是两份描述，靠 `.cursor/rules/me-table-export-sync.mdc` 人肉同步。列描述收敛后：
+现在 `exportRows` 由 14 个视图各写一份，和模板列是两份描述，靠 `AGENTS.md` 的 me-table 约定人肉同步。列描述收敛后：
 
 1. 抽 `src/components/useTableExport.ts`：把 `MeTable.vue` 第 201~271 行（`ensureExportRows` / `rawJsonText` / `handleExportCommand` / 菜单项）整体搬过去，两个内核共用。签名 `useTableExport({ rows, exportName, columns?, exportRows? })`。
 2. **`exportRows` 变为可选**：传了 `columns` 且未传 `exportRows` 时，`useTableExport` 用 `columns` 自动生成矩阵——`headers` 取 `title`（跳过 `selection` 列、`index` 列取 `#`），每行 cells 取 `formatter?.(row) ?? row[prop]`。
@@ -282,7 +282,7 @@ total: '共 {total} 条' // en: 'Total {total}'
 
 ## 六、实施步骤
 
-每步一次提交，标题按 [`git-commit-conventions.mdc`](../../.cursor/rules/git-commit-conventions.mdc) 只写一行、带功能前缀。每步做完跑 `vp check` + `vp test`，界面改动跑 `vp run tauri:dev` 手测。
+每步一次提交，标题按 [`AGENTS.md`](../../AGENTS.md) 的 Git 提交约定只写一行、带功能前缀。每步做完跑 `vp check` + `vp test`，界面改动跑 `vp run tauri:dev` 手测。
 
 ### 34.0 先修数据层（与虚拟表无关，但必须先做）
 
@@ -383,8 +383,8 @@ MeTable 此时预计超 700 行，按职责拆：`useTableSort.ts`（现有 59~1
 ### 34.10 收尾
 
 1. 若 A/B 档全部迁移成功且无回归，评估把 `virtual` 默认值改为 `true`；只要 C/D 档还在用 `el-table`，就**不要**改默认值。
-2. 更新 `.cursor/rules/me-table-export-sync.mdc`：改为「只有自定义渲染列需要 `exportRows`；其余由列描述自动生成」。
-3. `docs/zh/changelog/future.md` 与 `docs/en/changelog/future.md` 加条目；发版时按 [`release-tag.mdc`](../../.cursor/rules/release-tag.mdc) 处理。
+2. 更新 `AGENTS.md` 的「me-table 列与导出同步」：改为「只有自定义渲染列需要 `exportRows`；其余由列描述自动生成」。
+3. `docs/zh/changelog/future.md` 与 `docs/en/changelog/future.md` 加条目；发版时按 [`AGENTS.md`](../../AGENTS.md) 的发版流程处理。
 4. `docs/zh/handbook/` 若有表格相关说明，同步截图。
 
 ---
@@ -396,7 +396,7 @@ MeTable 此时预计超 700 行，按职责拆：`useTableSort.ts`（现有 59~1
 - [ ] 迁移一个调用点，就手测这个页面的：排序（升/降/取消回落 default-sort）、筛选、勾选、行点击/双击、固定列横向滚动、导出 7 种格式、空数据、加载态、深色主题
 - [ ] 大数据实测：内存分析扫 20 万键、`HKEYS` 10 万字段、MONITOR 挂 2 分钟，滚动流畅、无内存爆涨
 - [ ] 底部状态栏：总数正确、插槽内容不挤压导出菜单、窄窗口下不换行不溢出
-- [ ] 按 [`self-review-after-work.mdc`](../../.cursor/rules/self-review-after-work.mdc) 自查后再交用户验证
+- [ ] 按 [`AGENTS.md`](../../AGENTS.md) 的「做完必复核」自查后再交用户验证
 
 ---
 

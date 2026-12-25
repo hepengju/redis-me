@@ -236,7 +236,7 @@ groupNode: '指定节点' // en: 'Nodes'
 
 ## 六、分阶段实施
 
-每阶段：实现 → 手工验收 → 单独 commit（一行中文 Conventional 标题，遵循 [`git-commit-conventions.mdc`](../../.cursor/rules/git-commit-conventions.mdc)）。做完跑 `vp check` + `vp test`。
+每阶段：实现 → 手工验收 → 单独 commit（一行中文 Conventional 标题，遵循 [`AGENTS.md`](../../AGENTS.md) 的 Git 提交约定）。做完跑 `vp check` + `vp test`。
 
 ### 36.0 network 实线/虚线区分 in/out（独立改造，单机/集群通用）
 
@@ -274,8 +274,8 @@ groupNode: '指定节点' // en: 'Nodes'
 ### 36.5 收尾
 
 - 空态（§5⑪）、深色主题、窄窗口 legend 换行自查
-- 勾 [`future.md`](../../docs/zh/changelog/future.md) L5/L16 对应条目；发版按 [`release-tag.mdc`](../../.cursor/rules/release-tag.mdc)
-- 按 [`self-review-after-work.mdc`](../../.cursor/rules/self-review-after-work.mdc) 自查后交用户验证
+- 勾 [`future.md`](../../docs/zh/changelog/future.md) L5/L16 对应条目；发版按 [`AGENTS.md`](../../AGENTS.md) 的发版流程
+- 按 [`AGENTS.md`](../../AGENTS.md) 的「做完必复核」自查后交用户验证
 
 ---
 
