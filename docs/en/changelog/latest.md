@@ -1,5 +1,26 @@
 # 6.x Changelog
 
+## [v6.2.0 - Performance](https://mp.weixin.qq.com/s/iLEY5e56cldvM9iDr5oFmA) <span class="changelog-date">2026-12-25</span>
+
+### ✨ Improvements
+
+- Key scan: **smart staged scanning**
+  - Below 10,000 keys, scan in the configured batch size and refresh the list live
+  - Above 10,000, smaller scan batches are raised automatically so large databases scan faster
+  - Above 50,000, the list is not refreshed during scanning; it is sorted and shown after pause or completion
+  - Above 1,000,000 and not finished, scanning pauses automatically once, to keep huge databases usable
+- Realtime streams: **batched push**
+  - Monitor, notifications, and Pub/Sub flush about every **100ms** or every **1000** rows, so high-frequency messages stay smooth
+  - Monitor / Notify footers can temporarily change the **row limit**
+- Synced **Redis 8.12** and **Valkey 9.1 / 9.2** config defaults, command docs, and INFO docs
+- Command list: mark the introducing version separately for **Redis / Valkey**, so new commands in each version are easier to find
+  - When the two sides differ, hover to see the Valkey version; filters and terminal completion distinguish them too
+
+### 🐞 Bug Fixes
+
+- Fixed the file picker with extension filters not opening under Snap
+- Fixed Hash field TTL being enabled by mistake on Valkey 8.x (now Redis 7.4+, Valkey 9.0+)
+
 ## [v6.1.0 - SSH/TLS](https://mp.weixin.qq.com/s/uvDsbzfHQH4aDMnDdJtT1Q) <span class="changelog-date">2026-12-19</span>
 
 ### ✨ Improvements
