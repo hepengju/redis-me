@@ -16,7 +16,8 @@ export default defineAdditionalConfig({
              <a href="https://redisee.com" target="_blank">Redisee</a> | 
              <a href="https://redis.tinycraft.cc" target="_blank">Tiny RDM</a> | 
              <a href="https://goanother.com/cn" target="_blank">Another RDM</a> | 
-             <a href="https://github.com/redis/RedisInsight" target="_blank">Redis Insight</a>
+             <a href="https://github.com/redis/RedisInsight" target="_blank">Redis Insight</a> | 
+             <a href="https://rediscat.rcgzs.top/guide/" target="_blank">Redis Cat</a>
              <br/><br/>
              基于GPL-3.0开源许可协议`,
       copyright: 'Copyright © 2025-present All Rights Reserved. 沪ICP备2026000918号',
