@@ -250,6 +250,8 @@ onUnmounted(() => {
 .redis-tab-wrap {
   position: relative;
   height: 100%;
+  // 页签文字、箭头、「更多」共用这一档上移，改一处即可
+  --tab-shift: -4px;
 }
 
 // MeContext 根节点是 el-dropdown，默认在文档流里；页签区已是 100% 高，再占一点就会撑出右侧滚动条
@@ -272,40 +274,49 @@ onUnmounted(() => {
   }
 
   :deep(.el-tabs__item) {
-    height: 30px;
-    align-items: start;
+    height: 32px;
     padding: 0 12px;
+  }
+
+  // 钉住文字行盒，避免中英文高度不同带动图标上下跳；16px 比 14px 字号多留一点，免得微软雅黑被裁
+  :deep(.el-tabs__item .icon-label) {
+    height: 16px;
+    line-height: 16px;
+  }
+
+  :deep(.el-tabs__item .icon-main) {
+    transform: translateY(var(--tab-shift));
   }
 
   :deep(.el-tabs__header) {
     margin: 0 0 10px;
-    padding-top: 2px;
+    height: 32px;
   }
 
-  // EP 的 nav-wrap 内置 margin-bottom:-1px，页签栏实际占位 2+30-1=31px，
-  // 比左侧连接栏 32px 少 1px，导致右列输入框顶边比左列高 1px；归零后左右完全对齐。
+  // EP 的 nav-wrap 内置 margin-bottom:-1px，会让右列内容顶边比左列高 1px；归零后左右对齐。
   // 右侧留出 30px 给「更多页签」入口，宽度不够时 EP 的左右箭头停在入口左侧，不会钻到按钮下面
   :deep(.el-tabs__nav-wrap) {
     margin-bottom: 0;
     margin-right: 30px;
   }
 
-  // 宽度不够时 EP 显示的左右滚动箭头默认定位在 40px 高的行内（line-height:40px），
-  // 而页签已改为 30px 高、内容顶部对齐，箭头会明显偏低；
-  // 这里让箭头行高与页签文字（约 20px 高）垂直居中对齐
+  // 箭头与 32px 页签同高，内部 flex 居中，避免 line-height 把图标压偏
   :deep(.el-tabs__nav-prev),
   :deep(.el-tabs__nav-next) {
-    top: 2px; // 抵消 header 的 padding-top，与页签内容同一基准线
-    height: 20px;
-    line-height: 20px;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
     font-size: 14px;
+    transform: translateY(var(--tab-shift));
   }
 }
 
-// 更多页签入口：与 30px 高的页签行垂直居中（header 的 padding-top: 2px 已计入）
+// 22px 按钮在 32px 行内居中后再跟上移量
 .tab-menu-entry {
   position: absolute;
-  top: 6px;
+  top: calc(5px + var(--tab-shift));
   right: 5px;
 }
 
