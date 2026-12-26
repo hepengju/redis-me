@@ -2627,7 +2627,7 @@ onUnmounted(() => {
                     </template>
                   </el-popconfirm>
                   <el-dropdown
-                    trigger="click"
+                    trigger="hover"
                     placement="bottom-end"
                     @command="(cmd: string) => onFieldRowMoreCommand(cmd, row)">
                     <me-icon icon="el-icon-more-filled" class="icon-btn" />

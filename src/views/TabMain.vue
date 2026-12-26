@@ -209,7 +209,7 @@ onUnmounted(() => {
     <el-dropdown
       ref="moreDropdownRef"
       class="tab-menu-entry"
-      trigger="click"
+      trigger="hover"
       placement="bottom-end"
       max-height="70vh"
       :hide-on-click="false"

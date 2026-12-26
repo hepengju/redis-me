@@ -733,7 +733,7 @@ onUnmounted(() => {
                 {{ t('redisSearch.query') }}
               </el-button>
               <el-dropdown
-                trigger="click"
+                trigger="hover"
                 placement="bottom-end"
                 @command="(cmd: string) => onMore(row, cmd)">
                 <me-icon icon="el-icon-more-filled" class="icon-btn" />

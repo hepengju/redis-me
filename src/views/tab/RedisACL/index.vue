@@ -408,7 +408,7 @@ void refresh()
               :info="t('view')"
               @click="openView(row)" />
             <el-dropdown
-              trigger="click"
+              trigger="hover"
               placement="bottom-end"
               @command="(cmd: string) => handleRowCommand(row, cmd)">
               <me-icon icon="el-icon-more-filled" class="icon-btn" />
