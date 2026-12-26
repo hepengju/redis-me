@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, useTemplateRef, watch, type Component } from 'vue'
+import {
+  computed,
+  inject,
+  onMounted,
+  onUnmounted,
+  useTemplateRef,
+  watch,
+  type Component,
+} from 'vue'
 
 import { shareProvideKey } from '@/types/me-interface'
 import {
@@ -38,6 +46,8 @@ const moreDropdownRef = useTemplateRef<{ handleClose: () => void }>('moreDropdow
 const tabContextRef = useTemplateRef<{ showMenu: (e: MouseEvent) => void; closeMenu: () => void }>(
   'tabContextRef',
 )
+const tabWrapRef = useTemplateRef<HTMLElement>('tabWrapRef')
+let tabHeader: HTMLElement | null = null
 
 /** 页签注册表：键值/信息不 lazy（切连接后立即要可见），其余首次进入再挂载 */
 const TAB_META: Record<TabName, { icon: string; component: Component; lazy?: boolean }> = {
@@ -163,10 +173,27 @@ function onTabBarContextMenu(e: MouseEvent): void {
   moreDropdownRef.value?.handleClose()
   tabContextRef.value?.showMenu(e)
 }
+
+/** 横向页签只认 deltaX；普通鼠标滚轮是 deltaY，转成横向事件交给 EP 自己滚 */
+function onTabBarWheel(e: WheelEvent): void {
+  if (e.shiftKey || e.deltaX || !e.deltaY) return
+  const nav = tabHeader?.querySelector('.el-tabs__nav')
+  if (!(nav instanceof HTMLElement)) return
+  e.preventDefault()
+  nav.dispatchEvent(new WheelEvent('wheel', { deltaX: e.deltaY, bubbles: true }))
+}
+
+onMounted(() => {
+  tabHeader = tabWrapRef.value?.querySelector('.redis-tab > .el-tabs__header') ?? null
+  tabHeader?.addEventListener('wheel', onTabBarWheel, { passive: false })
+})
+onUnmounted(() => {
+  tabHeader?.removeEventListener('wheel', onTabBarWheel)
+})
 </script>
 
 <template>
-  <div class="redis-tab-wrap" @contextmenu="onTabBarContextMenu">
+  <div ref="tabWrapRef" class="redis-tab-wrap" @contextmenu="onTabBarContextMenu">
     <el-tabs v-model="share.tabName" class="redis-tab">
       <me-tab-pane
         v-for="name in paneTabs"
