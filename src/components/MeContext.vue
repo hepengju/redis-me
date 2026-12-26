@@ -9,6 +9,8 @@ withDefaults(
     popperClass?: string
     /** 点菜单项后是否收起。代码编辑器里放大/缩小要连点，由调用方自己关 */
     hideOnClick?: boolean
+    /** 菜单最大高度，超出滚动。页签显示菜单项较多时与「更多」下拉一致 */
+    maxHeight?: string | number
   }>(),
   { teleported: true, popperClass: '', hideOnClick: true },
 )
@@ -53,6 +55,7 @@ function handleClose(isOpen: boolean): void {
     :teleported="teleported"
     :popper-class="popperClass"
     :hide-on-click="hideOnClick"
+    :max-height="maxHeight"
     trigger="contextmenu"
     placement="bottom-start">
     <template #dropdown>

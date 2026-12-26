@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, watch, type Component } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { computed, inject, useTemplateRef, watch, type Component } from 'vue'
 
 import { shareProvideKey } from '@/types/me-interface'
 import {
@@ -28,12 +27,17 @@ import RedisSlow from '@/views/tab/RedisSlow.vue'
 import RedisTerminal from '@/views/tab/RedisTerminal.vue'
 import RedisValue from '@/views/tab/RedisValue/index.vue'
 import RedisWorkbench from '@/views/tab/RedisWorkbench.vue'
+import TabVisibleMenu from '@/views/TabVisibleMenu.vue'
 
 const share = inject(shareProvideKey)!
-const { t } = useI18n()
 
 /** 「恢复默认」菜单项的命令值，与页签名不会重名 */
 const RESET_COMMAND = 'reset-tabs'
+
+const moreDropdownRef = useTemplateRef<{ handleClose: () => void }>('moreDropdownRef')
+const tabContextRef = useTemplateRef<{ showMenu: (e: MouseEvent) => void; closeMenu: () => void }>(
+  'tabContextRef',
+)
 
 /** 页签注册表：键值/信息不 lazy（切连接后立即要可见），其余首次进入再挂载 */
 const TAB_META: Record<TabName, { icon: string; component: Component; lazy?: boolean }> = {
@@ -52,6 +56,12 @@ const TAB_META: Record<TabName, { icon: string; component: Component; lazy?: boo
   notify: { icon: 'el-icon-bell', component: RedisNotify, lazy: true },
   monitor: { icon: 'el-icon-view', component: RedisMonitor, lazy: true },
 }
+
+/** 下拉菜单用的图标表，与页签栏同一套 */
+const TAB_ICONS = Object.fromEntries(TAB_NAMES.map(name => [name, TAB_META[name].icon])) as Record<
+  TabName,
+  string
+>
 
 /** 可用性：极简模式只留键值/终端/工作台；其余按 INFO / ACL / RediSearch / MEMORY USAGE 能力位 */
 const ctx = computed<TabAvailabilityCtx>(() => ({
@@ -76,11 +86,6 @@ const paneTabs = computed(() => {
 
 function isVisible(name: TabName): boolean {
   return visibleNames.value.includes(name)
-}
-
-/** 只剩一个页签时不允许取消，保证页签栏不空 */
-function isOnlyVisible(name: TabName): boolean {
-  return isVisible(name) && paneTabs.value.length <= 1
 }
 
 /** 当前已是默认集合时「恢复默认」置灰 */
@@ -146,10 +151,22 @@ watch(
   },
   { immediate: true },
 )
+
+/** 页签栏右键：只认顶栏这一行（含页签、空白、滚动箭头、更多按钮）；信息页内部页签不抢 */
+function onTabBarContextMenu(e: MouseEvent): void {
+  const el = e.target
+  if (!(el instanceof Element)) return
+  const header = el.closest('.el-tabs__header')
+  // 信息页内部还有一层 el-tabs，不能把内层页签栏当成顶栏
+  const onMainHeader = !!header?.parentElement?.classList.contains('redis-tab')
+  if (!onMainHeader && !el.closest('.tab-menu-entry')) return
+  moreDropdownRef.value?.handleClose()
+  tabContextRef.value?.showMenu(e)
+}
 </script>
 
 <template>
-  <div class="redis-tab-wrap">
+  <div class="redis-tab-wrap" @contextmenu="onTabBarContextMenu">
     <el-tabs v-model="share.tabName" class="redis-tab">
       <me-tab-pane
         v-for="name in paneTabs"
@@ -163,6 +180,7 @@ watch(
 
     <!-- 页签按需显示：勾选即显示并切换，取消即隐藏；页签多时可滚动 -->
     <el-dropdown
+      ref="moreDropdownRef"
       class="tab-menu-entry"
       trigger="click"
       placement="bottom-end"
@@ -174,20 +192,30 @@ watch(
       </button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item
-            v-for="name in availableTabs"
-            :key="name"
-            :command="name"
-            :disabled="isOnlyVisible(name)">
-            <me-icon :icon="TAB_META[name].icon" :name="t('tabMain.' + name)" />
-            <me-icon v-if="isVisible(name)" icon="el-icon-check" class="tab-menu-check" />
-          </el-dropdown-item>
-          <el-dropdown-item divided :command="RESET_COMMAND" :disabled="isDefaultVisible">
-            <me-icon icon="el-icon-refresh-left" :name="t('tabMain.resetVisible')" />
-          </el-dropdown-item>
+          <TabVisibleMenu
+            :available-tabs="availableTabs"
+            :visible-names="visibleNames"
+            :pane-count="paneTabs.length"
+            :is-default-visible="isDefaultVisible"
+            :icons="TAB_ICONS" />
         </el-dropdown-menu>
       </template>
     </el-dropdown>
+
+    <!-- 页签栏右键与「更多」同一份菜单，跟鼠标位置弹出；勾选后保持展开便于连点 -->
+    <me-context
+      ref="tabContextRef"
+      class="tab-context-menu"
+      :hide-on-click="false"
+      max-height="70vh"
+      @handle-command="onTabMenuCommand">
+      <TabVisibleMenu
+        :available-tabs="availableTabs"
+        :visible-names="visibleNames"
+        :pane-count="paneTabs.length"
+        :is-default-visible="isDefaultVisible"
+        :icons="TAB_ICONS" />
+    </me-context>
   </div>
 </template>
 
@@ -195,6 +223,14 @@ watch(
 .redis-tab-wrap {
   position: relative;
   height: 100%;
+}
+
+// MeContext 根节点是 el-dropdown，默认在文档流里；页签区已是 100% 高，再占一点就会撑出右侧滚动条
+.tab-context-menu {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .redis-tab {
@@ -264,12 +300,5 @@ watch(
     background: var(--el-fill-color-light);
     color: var(--el-color-primary);
   }
-}
-
-// 已显示的页签在菜单里打勾，靠右对齐；文字较长时也能与名称留出间距
-.tab-menu-check {
-  margin-left: auto;
-  padding-left: 8px;
-  color: var(--el-color-primary);
 }
 </style>
