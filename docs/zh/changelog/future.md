@@ -1,5 +1,8 @@
 ## Future
 
+- Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错
+- Viewer 解压：先覆盖种子里的 zlib/deflate/zstd/lz4/snappy/brotli
+- Search KNN 查询辅助，以及 Stream 组的写操作。
 - Array 多条件搜索与聚合（ARGREP；对标 Insight 3.8。指定索引写入和单点删除已有，缺索引范围删除）
 - Stream 消费者组里创建消费者（现有弹框只读 XINFO；对标 Redisee 1.1.7）
 - RDB的导出、导入与离线分析
