@@ -468,12 +468,14 @@ defineExpose({ open })
 }
 
 .cmd-help-copy {
-  /* 固定在用法列右侧、与首行对齐，上下换行时位置不变 */
+  /* 固定在用法列右侧；高度跟用法首行行盒一致，图标垂直居中，换行时位置不变 */
   position: absolute;
   top: 0;
   right: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  height: calc(12px * 1.45);
   padding: 0;
   border: none;
   background: none;
@@ -482,6 +484,13 @@ defineExpose({ open })
   line-height: 1;
   opacity: 0;
   user-select: none;
+
+  :deep(.icon-main),
+  :deep(.el-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .cmd-help-row:hover .cmd-help-copy,
