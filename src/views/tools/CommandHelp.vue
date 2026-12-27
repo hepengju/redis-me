@@ -341,6 +341,8 @@ defineExpose({ open })
 
 .cmd-help-side :deep(.el-input) {
   height: 32px;
+  /* 与下方分类列表滚动条占位对齐 */
+  padding-right: 6px;
 }
 
 .cmd-help-groups {
