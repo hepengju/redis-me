@@ -495,7 +495,9 @@ defineExpose({ open })
 }
 
 .cmd-help-meta {
+  /* 与用法列复制按钮默认可见色一致：placeholder 再乘 0.7 */
   color: var(--el-text-color-placeholder);
+  opacity: 0.7;
 }
 
 .cmd-help-main :deep(.el-empty) {
