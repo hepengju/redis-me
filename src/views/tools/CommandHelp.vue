@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // #region 导入
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { MeColumn, MeFilterValue } from '@/components/me-table/column'
+import type { MeColumn } from '@/components/me-table/column'
 import { commandHelp, type CommandHelpRow } from '@/locales/cmd'
-import { isZh } from '@/utils/app/util'
+import { meCopy } from '@/utils/app/util'
 import {
-  commandMatchesSinceFilter,
+  commandHelpMatchesMeta,
+  countCommandHelpByGroup,
+  sortCommandHelpGroups,
+} from '@/utils/redis/command-help-list'
+import {
   commandSinceFilterKeys,
-  commandSinceValkeyDiffers,
-  commandValkeySince,
+  formatCommandHelpSince,
   formatCommandSinceFilter,
   sortCommandSinceFilterKeys,
 } from '@/utils/redis/redis-version'
@@ -18,213 +21,522 @@ import {
 
 // #region 核心状态
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
-const visible = defineModel<boolean>('visible', { default: false })
+const visible = ref(false)
 
-const props = withDefaults(
-  defineProps<{
-    /** 初始过滤关键词 */
-    initialKeyword?: string
-    /** 初始分组过滤 */
-    initialGroup?: string
-  }>(),
-  { initialKeyword: '', initialGroup: '' },
-)
+const keyword = ref('')
+const group = ref('')
+// 版本单选；只读勾选后只看可在只读模式执行的命令
+const sinceFilter = ref('')
+const readonlyOnly = ref(false)
 
-const keyword = ref(props.initialKeyword)
-const group = ref(props.initialGroup)
-const tableKey = ref(0)
-// 列头筛选已选值（MeTable 先过滤全量数据再排序/渲染）
-const sinceFilter = ref<MeFilterValue[]>([])
-const readonlyFilter = ref<MeFilterValue[]>([])
-
-const groupList = computed(() => new Set(commandHelp.value.map(row => row.group)))
 // 版本筛选项按产品拆开：同一命令可同时命中 Redis 与 Valkey 两侧引入版本
 const sinceFilters = computed(() =>
   sortCommandSinceFilterKeys([...new Set(commandHelp.value.flatMap(commandSinceFilterKeys))]).map(
     value => ({ text: formatCommandSinceFilter(value), value }),
   ),
 )
-const readonlyFilters = computed(() => [
-  { text: t('redisTerminal.readonlyYes'), value: true },
-  { text: t('redisTerminal.readonlyNo'), value: false },
-])
 
-// 行谓词交给 MeTable：分组/关键词/版本/只读均在此判定（读同一批页面 ref，行为与旧 filterDataList 一致），
-// 关键词比的是 title（文档标题，非展示列 key）故不适合 searchable；页面传全量 commandHelp、MeTable 自算总数
-const helpFilter = (row: unknown): boolean => {
-  const r = row as CommandHelpRow
-  if (group.value && r.group !== group.value) return false
-  const key = keyword.value.toLowerCase().trim()
-  if (key && !(r.title.toLowerCase().includes(key) || r.summary.toLowerCase().includes(key)))
-    return false
-  if (!commandMatchesSinceFilter(r, sinceFilter.value.map(String))) return false
-  if (readonlyFilter.value.length && !readonlyFilter.value.includes(!!r.readonly)) return false
-  return true
+const metaFilter = computed(() => ({
+  keyword: keyword.value,
+  since: sinceFilter.value,
+  readonlyOnly: readonlyOnly.value,
+}))
+
+// 先按关键词/版本/只读过滤，左栏计数用这一批；再按当前分类得到右侧列表
+const metaRows = computed(() =>
+  commandHelp.value.filter(row => commandHelpMatchesMeta(row, metaFilter.value)),
+)
+const groupCounts = computed(() => countCommandHelpByGroup(metaRows.value))
+const groupKeys = computed(() =>
+  sortCommandHelpGroups([...new Set(commandHelp.value.map(row => row.group))]),
+)
+const visibleRows = computed(() => {
+  const rows = group.value
+    ? metaRows.value.filter(row => row.group === group.value)
+    : metaRows.value
+  return [...rows].sort((a, b) => a.key.localeCompare(b.key))
+})
+
+const totalText = computed(() => {
+  const filtered = visibleRows.value.length
+  const total = commandHelp.value.length
+  return filtered === total
+    ? t('meTable.total', { total })
+    : t('meTable.totalFiltered', { filtered, total })
+})
+
+/** 分类显示名：有文案用文案，否则回落原始 group key */
+function groupLabel(name: string): string {
+  const key = `redisTerminal.commandGroups.${name}`
+  return te(key) ? t(key) : name
 }
 
-// 只读列表头：英文 Read-only 较宽，中文只读可窄一些
-const readonlyColWidth = computed(() => (isZh.value ? 88 : 120))
-
-// MeTable 列描述：单一来源，表格与导出共用（只读列文本由 formatter 计算，与界面展示一致）
-const helpColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
-  { key: 'group', prop: 'group', title: t('redisTerminal.group'), width: 120 },
+// 界面不再单列版本/只读，导出仍带上这两列
+const exportColumns = computed<MeColumn<CommandHelpRow>[]>(() => [
   {
-    key: 'key',
-    prop: 'key',
-    title: t('redisTerminal.command'),
-    width: 150,
-    // 链接蓝加在单元格节点：截断省略号与 el-link 文字同色
-    className: 'col-cmd-link',
+    key: 'group',
+    prop: 'group',
+    title: t('redisTerminal.group'),
+    formatter: row => groupLabel(row.group),
   },
-  { key: 'usage', prop: 'usage', title: t('redisTerminal.usage'), minWidth: 200 },
-  { key: 'summary', prop: 'summary', title: t('redisTerminal.summary'), minWidth: 200 },
-  // 列头是筛选面板：整格可点排序会劫持筛选点击，显式关闭（MeTable 默认对有 prop 的列开排序）
+  { key: 'key', prop: 'key', title: t('redisTerminal.command') },
+  { key: 'usage', prop: 'usage', title: t('redisTerminal.usage') },
+  { key: 'summary', prop: 'summary', title: t('redisTerminal.summary') },
   {
     key: 'since',
     prop: 'since',
     title: t('redisTerminal.since'),
-    width: 88,
-    sortable: false,
-    // Valkey 独有命令 Redis 号为空，展示/导出回落到 Valkey 版本号
-    formatter: row => row.since || commandValkeySince(row),
+    formatter: row => formatCommandHelpSince(row),
   },
   {
     key: 'readonly',
     prop: 'readonly',
     title: t('redisTerminal.readonly'),
-    width: readonlyColWidth.value,
-    align: 'center',
-    sortable: false,
     formatter: row =>
       row.readonly ? t('redisTerminal.readonlyYes') : t('redisTerminal.readonlyNo'),
   },
 ])
 
-/** Valkey 与 Redis 引入版本不一致时的悬停说明 */
-function sinceValkeyTip(row: CommandHelpRow): string {
-  const valkey = commandValkeySince(row)
-  return valkey
-    ? t('redisTerminal.sinceValkey', { version: valkey })
-    : t('redisTerminal.sinceValkeyUnsupported')
+/** 说明后跟版本；只读命令再跟「只读」 */
+function summaryMeta(row: CommandHelpRow): string {
+  const since = formatCommandHelpSince(row)
+  const readonly = row.readonly ? t('redisTerminal.readonly') : ''
+  return [since, readonly].filter(Boolean).join(' ')
 }
+// #endregion
+
+// #region 虚拟列表（行高随换行变化，只渲染可视区）
+const ESTIMATED_ROW_HEIGHT = 64
+const OVERSCAN = 8
+const bodyRef = ref<HTMLElement>()
+const scrollTop = ref(0)
+const viewportHeight = ref(0)
+const rowHeights = ref<Record<string, number>>({})
+const rowObservers = new Map<string, ResizeObserver>()
+let bodyObserver: ResizeObserver | undefined
+
+function rowHeight(key: string): number {
+  return rowHeights.value[key] ?? ESTIMATED_ROW_HEIGHT
+}
+
+const rowOffsets = computed(() => {
+  const rows = visibleRows.value
+  const offsets = Array.from({ length: rows.length + 1 }, () => 0)
+  for (let i = 0; i < rows.length; i++) offsets[i + 1] = offsets[i]! + rowHeight(rows[i]!.key)
+  return offsets
+})
+
+const totalHeight = computed(() => rowOffsets.value[visibleRows.value.length] ?? 0)
+
+function findStartIndex(top: number): number {
+  const offsets = rowOffsets.value
+  let lo = 0
+  let hi = visibleRows.value.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((offsets[mid + 1] ?? 0) <= top) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+const windowRange = computed(() => {
+  const count = visibleRows.value.length
+  if (!count) return { start: 0, end: 0 }
+  const start = Math.max(0, findStartIndex(scrollTop.value) - OVERSCAN)
+  let end = start
+  const limit = scrollTop.value + Math.max(viewportHeight.value, ESTIMATED_ROW_HEIGHT)
+  while (end < count && (rowOffsets.value[end] ?? 0) < limit) end++
+  return { start, end: Math.min(count, end + OVERSCAN) }
+})
+
+const windowRows = computed(() =>
+  visibleRows.value.slice(windowRange.value.start, windowRange.value.end),
+)
+
+const offsetY = computed(() => rowOffsets.value[windowRange.value.start] ?? 0)
+
+function onBodyScroll(event: Event) {
+  scrollTop.value = (event.target as HTMLElement).scrollTop
+}
+
+function bindBody(el: HTMLElement | undefined) {
+  bodyObserver?.disconnect()
+  bodyObserver = undefined
+  if (!el) return
+  const apply = () => {
+    viewportHeight.value = el.clientHeight
+  }
+  apply()
+  bodyObserver = new ResizeObserver(apply)
+  bodyObserver.observe(el)
+}
+
+function bindRowEl(key: string, el: unknown) {
+  rowObservers.get(key)?.disconnect()
+  rowObservers.delete(key)
+  if (!(el instanceof HTMLElement)) return
+  const apply = () => {
+    const height = Math.ceil(el.getBoundingClientRect().height)
+    if (height > 0 && rowHeights.value[key] !== height)
+      rowHeights.value = { ...rowHeights.value, [key]: height }
+  }
+  apply()
+  const observer = new ResizeObserver(apply)
+  observer.observe(el)
+  rowObservers.set(key, observer)
+}
+
+function resetScroll() {
+  scrollTop.value = 0
+  if (bodyRef.value) bodyRef.value.scrollTop = 0
+}
+
+watch(bodyRef, el => bindBody(el ?? undefined))
+watch([keyword, group, sinceFilter, readonlyOnly], () => {
+  void nextTick(resetScroll)
+})
+
+onBeforeUnmount(() => {
+  bodyObserver?.disconnect()
+  for (const observer of rowObservers.values()) observer.disconnect()
+  rowObservers.clear()
+})
 // #endregion
 
 // #region 面板操作
 
-// 外部调用打开弹窗
-function open(options?: { keyword?: string; group?: string }) {
-  keyword.value = options?.keyword ?? props.initialKeyword
-  group.value = options?.group ?? props.initialGroup
-  sinceFilter.value = []
-  readonlyFilter.value = []
-  tableKey.value++
+// 外部调用打开弹窗；键值页可带当前类型对应的分类
+function open(options?: { group?: string }) {
+  keyword.value = ''
+  group.value = options?.group ?? ''
+  sinceFilter.value = ''
+  readonlyOnly.value = false
   visible.value = true
 }
 
-// 外部调用关闭弹窗
-function close() {
-  visible.value = false
-}
-
-defineExpose({ open, close })
+defineExpose({ open })
 // #endregion
 </script>
 
 <template>
   <me-dialog
     v-model="visible"
-    icon="el-icon-document"
+    icon="el-icon-reading"
     :title="t('redisTerminal.commandTitle')"
-    width="80vw">
-    <div style="height: 100%; display: flex; flex-direction: column">
-      <div class="me-flex">
-        <div class="me-flex">
-          <el-select
-            v-model="group"
-            style="width: 200px"
-            :placeholder="t('redisTerminal.group')"
-            clearable
-            filterable>
-            <el-option v-for="item in groupList" :key="item" :value="item">{{ item }}</el-option>
-          </el-select>
+    width="80vw"
+    body-height="72vh">
+    <div class="cmd-help">
+      <aside class="cmd-help-side">
+        <el-input v-model="keyword" :placeholder="t('redisTerminal.keywordHint')" clearable>
+          <template #prefix>
+            <me-icon icon="el-icon-search" />
+          </template>
+        </el-input>
+        <div class="cmd-help-groups">
+          <button
+            type="button"
+            class="cmd-help-group"
+            :class="{ 'is-active': !group }"
+            @click="group = ''">
+            <span>{{ t('redisTerminal.commandGroupAll') }}</span>
+            <span class="cmd-help-count">{{ metaRows.length }}</span>
+          </button>
+          <button
+            v-for="item in groupKeys"
+            :key="item"
+            type="button"
+            class="cmd-help-group"
+            :class="{ 'is-active': group === item }"
+            @click="group = item">
+            <span>{{ groupLabel(item) }}</span>
+            <span class="cmd-help-count">{{ groupCounts[item] ?? 0 }}</span>
+          </button>
         </div>
-        <el-input
-          v-model="keyword"
-          :placeholder="t('redisTerminal.keywordHint')"
-          style="width: 300px"
-          clearable />
-      </div>
+      </aside>
 
-      <div class="cmd-table" style="margin-top: 10px; flex-grow: 1; height: 0">
-        <me-table
-          :key="tableKey"
-          :data="commandHelp"
-          :filter="helpFilter"
-          :columns="helpColumns"
-          export-name="command"
-          :default-sort="{ prop: 'key', order: 'ascending' }">
-          <!-- 命令名为文档链接（路径统一为小写+空格转连字符） -->
-          <template #cell-key="{ row }">
-            <me-website to="command" :command="row.key" :label="row.key" />
-          </template>
-          <!-- 版本列显示 Redis 号；Valkey 独有则用 info 色显示 Valkey 号。不一致时带图标，悬停看 Valkey 说明 -->
-          <template #cell-since="{ row }">
-            <span class="since-cell" :class="{ 'since-valkey-only': !row.since }">
-              {{ row.since || commandValkeySince(row) }}
-              <me-icon
-                v-if="commandSinceValkeyDiffers(row)"
-                icon="el-icon-info-filled"
-                :info="sinceValkeyTip(row)"
-                placement="top"
-                :show-after="200" />
-            </span>
-          </template>
-          <!-- 列头筛选：标题 + 下拉面板（v2 无内置筛选 UI） -->
-          <template #header-since>
-            <me-column-filter
+      <section class="cmd-help-main">
+        <div class="cmd-help-head">
+          <span>{{ t('redisTerminal.command') }}</span>
+          <span>{{ t('redisTerminal.usage') }}</span>
+          <span>{{ t('redisTerminal.summary') }}</span>
+        </div>
+        <div v-if="visibleRows.length" ref="bodyRef" class="cmd-help-body" @scroll="onBodyScroll">
+          <div class="cmd-help-phantom" :style="{ height: `${totalHeight}px` }">
+            <div class="cmd-help-window" :style="{ transform: `translateY(${offsetY}px)` }">
+              <div
+                v-for="row in windowRows"
+                :key="row.key"
+                class="cmd-help-row"
+                :ref="el => bindRowEl(row.key, el)">
+                <!-- 命令名为文档链接（路径统一为小写+空格转连字符） -->
+                <div class="cmd-help-name">
+                  <me-website to="command" :command="row.key" :label="row.key" placement="right" />
+                </div>
+                <div class="cmd-help-usage">
+                  <span>{{ row.usage }}</span>
+                  <!-- 悬停行时显示；点击复制该行用法 -->
+                  <button
+                    type="button"
+                    class="cmd-help-copy icon-btn"
+                    @click.stop="meCopy(row.usage)"
+                    @mousedown.prevent>
+                    <me-icon icon="el-icon-document-copy" hint :name="t('copy')" />
+                  </button>
+                </div>
+                <div class="cmd-help-summary">
+                  {{ row.summary }}
+                  <span v-if="summaryMeta(row)" class="cmd-help-meta">{{ summaryMeta(row) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <el-empty v-else />
+        <div class="cmd-help-footer">
+          <span class="cmd-help-total">{{ totalText }}</span>
+          <div class="cmd-help-footer-right">
+            <el-checkbox v-model="readonlyOnly">{{ t('redisTerminal.readonly') }}</el-checkbox>
+            <el-select
               v-model="sinceFilter"
-              :title="t('redisTerminal.since')"
-              :options="sinceFilters" />
-          </template>
-          <template #header-readonly>
-            <me-column-filter
-              v-model="readonlyFilter"
-              :title="t('redisTerminal.readonly')"
-              :options="readonlyFilters"
-              center />
-          </template>
-          <!-- 官网：紧挨合计行「更多」左侧 -->
-          <template #footer>
+              class="cmd-help-since"
+              clearable
+              size="small"
+              :placeholder="t('redisTerminal.since')">
+              <el-option
+                v-for="item in sinceFilters"
+                :key="item.value"
+                :label="item.text"
+                :value="item.value" />
+            </el-select>
             <me-website to="command" />
-          </template>
-        </me-table>
-      </div>
+            <me-copy-export :data="visibleRows" :columns="exportColumns" export-name="command">
+              <me-icon icon="el-icon-more-filled" class="cmd-help-more icon-btn" />
+            </me-copy-export>
+          </div>
+        </div>
+      </section>
     </div>
   </me-dialog>
 </template>
 
 <style scoped lang="scss">
-.cmd-table {
-  // 命令列链接蓝：加在单元格节点，省略号与 el-link 文字同色
-  :deep(.col-cmd-link) {
+.cmd-help {
+  height: 100%;
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+}
+
+.cmd-help-side {
+  width: 200px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.cmd-help-side :deep(.el-input) {
+  height: 32px;
+}
+
+.cmd-help-groups {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cmd-help-group {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  background: none;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  text-align: left;
+
+  &:hover {
+    background: var(--el-fill-color-light);
+  }
+
+  &.is-active {
+    background: var(--el-color-primary-light-9);
     color: var(--el-color-primary);
+    font-weight: 600;
   }
+}
 
-  .since-cell {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.cmd-help-count {
+  flex-shrink: 0;
+  color: var(--el-text-color-secondary);
+  font-weight: 400;
+}
 
-    :deep(.el-icon) {
-      color: inherit;
-    }
+.cmd-help-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* 只把右侧表格下沿往下延，左侧搜索分类不动 */
+  align-self: flex-start;
+  height: calc(100% + 10px);
+}
+
+.cmd-help-head,
+.cmd-help-row {
+  display: grid;
+  grid-template-columns: 150px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
+  gap: 8px;
+  padding: 8px 12px;
+  align-items: start;
+}
+
+.cmd-help-head {
+  flex-shrink: 0;
+  height: 32px;
+  /* 行高和底线仍与左侧搜索对齐；文字靠上 */
+  padding-top: 2px;
+  padding-bottom: 0;
+  align-items: flex-start;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.cmd-help-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cmd-help-phantom {
+  position: relative;
+}
+
+.cmd-help-window {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+.cmd-help-row {
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  user-select: text;
+}
+
+.cmd-help-name {
+  font-family: var(--code-font);
+  font-weight: 700;
+  word-break: break-word;
+
+  :deep(.el-link) {
+    font-family: var(--code-font);
+    font-weight: 700;
+    color: var(--el-color-primary);
+    white-space: normal;
+    height: auto;
+    line-height: 1.45;
   }
+}
 
-  // Valkey 独有：版本号与图标同用 info 色
-  .since-valkey-only {
-    color: var(--el-color-info);
+.cmd-help-usage,
+.cmd-help-summary {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+.cmd-help-usage {
+  position: relative;
+  /* 右侧留给复制按钮，避免长用法盖住图标 */
+  padding-right: 20px;
+  font-family: var(--code-font);
+  font-size: 12px;
+}
+
+.cmd-help-copy {
+  /* 固定在用法列右侧、与首行对齐，上下换行时位置不变 */
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--el-text-color-placeholder);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  user-select: none;
+}
+
+.cmd-help-row:hover .cmd-help-copy,
+.cmd-help-copy:focus-visible {
+  opacity: 0.7;
+}
+
+.cmd-help-copy:hover,
+.cmd-help-copy:focus-visible {
+  opacity: 1;
+}
+
+.cmd-help-meta {
+  color: var(--el-text-color-placeholder);
+}
+
+.cmd-help-main :deep(.el-empty) {
+  flex: 1;
+}
+
+.cmd-help-footer {
+  flex-shrink: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background-color: var(--el-bg-color);
+}
+
+.cmd-help-total {
+  flex: 1;
+  min-width: 0;
+}
+
+.cmd-help-footer-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+
+  .el-checkbox {
+    flex-shrink: 0;
+    margin-right: 0;
+    height: auto;
   }
+}
+
+.cmd-help-since {
+  /* 小尺寸下放下最长项 Redis 8.12.0 / Valkey 9.2.0，含箭头与内边距 */
+  width: 110px;
+}
+
+.cmd-help-more {
+  font-size: 16px;
+  line-height: 1;
 }
 </style>
