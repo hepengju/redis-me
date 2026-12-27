@@ -278,7 +278,7 @@ export function shouldFieldScanAuto(type: string | undefined, exact: boolean) {
   )
 }
 
-// 命令帮助分组：键类型 → Redis 命令文档 group
+// 命令文档分组：键类型 → Redis 命令文档 group
 export const KEY_TYPE_TO_GROUP: Record<string, string> = {
   string: 'string',
   hash: 'hash',

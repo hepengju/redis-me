@@ -27,7 +27,7 @@ export function sortVersionsDesc(versions: string[]): string[] {
   return [...versions].sort((a, b) => compareVersionLabel(b, a))
 }
 
-/** 命令帮助版本字段：since 为 Redis / 分叉前版本，valkeySince 仅在 Valkey 不同或独有时填写 */
+/** 命令文档版本字段：since 为 Redis / 分叉前版本，valkeySince 仅在 Valkey 不同或独有时填写 */
 export interface CommandSinceFields {
   since: string
   valkeySince?: string

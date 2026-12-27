@@ -1797,7 +1797,7 @@ function toggleFavorite() {
   }
 }
 
-// 更多菜单 / 快捷键 / 命令帮助
+// 更多菜单 / 快捷键 / 命令文档
 const tableInfoRef = useTemplateRef<InstanceType<typeof TableInfo>>('tableInfoRef')
 const tableTsChartRef = useTemplateRef<InstanceType<typeof TableTsChart>>('tableTsChartRef')
 const valueShortcutRef = useTemplateRef('valueShortcutRef')
@@ -2190,7 +2190,7 @@ onUnmounted(() => {
                   <me-icon icon="el-icon-info-filled" :name="t('redisValue.objectInfo')" />
                 </el-dropdown-item>
                 <el-dropdown-item command="commandHelp">
-                  <me-icon icon="el-icon-help" :name="t('redisValue.commandHelp')" />
+                  <me-icon icon="el-icon-reading" :name="t('redisValue.commandHelp')" />
                 </el-dropdown-item>
                 <el-dropdown-item command="keyShort">
                   <me-icon icon="me-icon-keyshort" :name="t('redisValue.keyShortHint')" />
@@ -2888,7 +2888,7 @@ onUnmounted(() => {
       v-else
       :description="share.redisKey ? t('redisValue.keyGone') : t('redisValue.noKeySelected')" />
 
-    <!-- 共享弹窗（KeyMain / Terminal 也用）：TTL / 字段新增 / 重命名 / 命令帮助 -->
+    <!-- 共享弹窗（KeyMain / Terminal 也用）：TTL / 字段新增 / 重命名 / 命令文档 -->
     <TTLSet ref="ttlSetRef" @success="applyTtl" />
     <FieldAdd ref="fieldAddRef" @success="refreshKey" />
     <KeyRename ref="keyRenameRef" />

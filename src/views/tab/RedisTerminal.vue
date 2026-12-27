@@ -143,7 +143,7 @@ watch(commandHelp, () => {
 
 // #region 面板操作
 
-// 命令帮助弹窗
+// 命令文档弹窗
 const commandHelpRef = ref<InstanceType<typeof CommandHelp>>()
 function openCommandDialog() {
   commandHelpRef.value?.open()
@@ -375,7 +375,7 @@ onUnmounted(() => {
         style="margin-left: 10px; font-size: 20px" />
       <me-icon
         class="icon-btn"
-        icon="el-icon-help"
+        icon="el-icon-reading"
         :info="t('redisTerminal.commandHint')"
         placement="top-end"
         @click="openCommandDialog"
@@ -394,7 +394,7 @@ onUnmounted(() => {
       <MeShortcut :items="keyShortcuts" />
     </el-dialog>
 
-    <!-- 命令帮助 -->
+    <!-- 命令文档 -->
     <CommandHelp ref="commandHelpRef" />
 
     <!-- 多行粘贴 -->
