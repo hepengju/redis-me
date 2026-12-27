@@ -50,6 +50,7 @@ impl client::Handler for ClientHandler {
     type Error = russh::Error;
 
     /// 不校验 known_hosts，和以前的隧道一样接受服务器密钥。
+    /// 之后的 rekey 走 russh 默认：主机密钥必须和首次一致。
     async fn check_server_key(
         &mut self,
         _server_public_key: &russh::keys::PublicKeyOrCertificate,
@@ -446,10 +447,10 @@ async fn connect_and_auth(
 ) -> AnyResult<client::Handle<ClientHandler>> {
     let via_proxy = via_proxy.cloned();
     let fut = async {
-        let config = Arc::new(client::Config {
-            keepalive_interval: Some(Duration::from_secs(30)),
-            ..client::Config::default()
-        });
+        // russh 0.67 起 Config 标了 non_exhaustive，只能先 default 再改字段。
+        let mut client_config = client::Config::default();
+        client_config.keepalive_interval = Some(Duration::from_secs(30));
+        let config = Arc::new(client_config);
         let mut session = if let Some(proxy) = via_proxy {
             let host = ssh_option.host.clone();
             let port = ssh_option.port;

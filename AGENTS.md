@@ -5,6 +5,7 @@
 - 前端检查与测试：`vp check`、`vp test`。`package.json` 脚本用 `vp run <name>`。
 - 测试从 `vite-plus/test` 引入，配置写在 `vite.config.ts`。
 - `.vue` 类型检查跑 `vp run typecheck:vue`。`typescript` 保持 6.x，供 `vue-tsc` 使用。
+- `sass` 保持 1.x。当前 `vite-plus` 内置 Vite 8.4，peer 仍是 `sass ^1.70.0`。等 `vite-plus` 升到带 Vite 8.5（peer 含 `sass ^2`）后再升 Sass 2。
 - `zzz` 是个人资料，一般忽略；未主动要求时不当需求来源，也不去改。
 
 ## 做完必复核

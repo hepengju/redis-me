@@ -25,8 +25,8 @@ tauri-plugin-log = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# crates.io 上的 redis-me-rs 1.8.4，与上游 redis-rs 1.8.4 对齐，含 TLS SNI。
-redis = { package = "redis-me-rs", version = "1.8.4", features = [
+# crates.io 上的 redis-me-rs 1.8.6，与上游 redis-rs 1.8.6 对齐，含 TLS SNI。
+redis = { package = "redis-me-rs", version = "1.8.6", features = [
   "acl",
   "cluster",
   "sentinel",
@@ -59,7 +59,7 @@ shellexpand = "3"
 x509-parser = "0.18"
 
 # SSH 隧道支持（使用 russh 支持现代密钥格式）
-russh = { version = "0.66", default-features = false, features = ["flate2", "ring", "rsa"] }
+russh = { version = "0.67", default-features = false, features = ["flate2", "ring", "rsa"] }
 tokio = { version = "1", features = ["full"] }
 tokio-rustls = "0.26"
 # Linux 文件框走原生 gtk3。rfd 0.18 的 gtk-sys 0.19 与 Tauri 一致。
