@@ -25,6 +25,14 @@ const UID = {
   PriorityQueue: '10725939016403747505',
   Hashtable: '1421746759512286392',
   Properties: '4112578634029874840',
+  /** List.of / Set.of / Map.of 的统一序列化代理 */
+  CollSer: '6309168927139932177',
+  EmptyList: '8842843931221139166',
+  SingletonList: '3093736618740652951',
+  EmptyMap: '6428348081105594320',
+  SingletonMap: '11467019596494498705',
+  EmptySet: '1582296315990362920',
+  SingletonSet: '3193687207550431679',
 } as const
 
 function mapResolve(className: string, entries: [unknown, unknown][]): unknown {
@@ -335,6 +343,89 @@ class JavaProperties extends JavaHashtable {
   }
 }
 
+/** CollSer.tag 低 8 位：1 List，2 Set，3 Map，4 允许 null 的 List */
+const COLL_IMM_LIST = 1
+const COLL_IMM_SET = 2
+const COLL_IMM_MAP = 3
+const COLL_IMM_LIST_NULLS = 4
+
+/**
+ * List.of / Set.of / Map.of 经 writeReplace 写成 CollSer。
+ * default fields 只有 tag；随后是元素个数 + 元素（Map 为交替 key/value）。
+ */
+class JavaCollSer implements JavaSerializable {
+  tag = 0
+  elements: unknown[] = []
+
+  readObject(stream: ObjectInputStream): void {
+    stream.defaultReadObject()
+    const n = stream.readInt()
+    this.elements = []
+    for (let i = 0; i < n; i++) this.elements.push(stream.readObject())
+  }
+
+  readResolve(): unknown {
+    const kind = Number(this.tag) & 0xff
+    if (kind === COLL_IMM_LIST || kind === COLL_IMM_LIST_NULLS || kind === COLL_IMM_SET) {
+      return this.elements
+    }
+    if (kind === COLL_IMM_MAP) {
+      const entries: [unknown, unknown][] = []
+      for (let i = 0; i + 1 < this.elements.length; i += 2) {
+        entries.push([this.elements[i], this.elements[i + 1]])
+      }
+      return mapResolve('java.util.ImmutableCollections$MapN', entries)
+    }
+    return { $class: 'java.util.CollSer', tag: this.tag, value: this.elements }
+  }
+}
+
+/** Collections.emptyList / emptySet：无字段 */
+class JavaEmptyList implements JavaSerializable {
+  readResolve(): unknown {
+    return []
+  }
+}
+
+class JavaEmptySet implements JavaSerializable {
+  readResolve(): unknown {
+    return []
+  }
+}
+
+class JavaEmptyMap implements JavaSerializable {
+  readResolve(): unknown {
+    return {}
+  }
+}
+
+/** Collections.singletonList / singleton：字段 element */
+class JavaSingletonList implements JavaSerializable {
+  element: unknown = null
+
+  readResolve(): unknown {
+    return [this.element]
+  }
+}
+
+class JavaSingletonSet implements JavaSerializable {
+  element: unknown = null
+
+  readResolve(): unknown {
+    return [this.element]
+  }
+}
+
+/** Collections.singletonMap：字段 k / v */
+class JavaSingletonMap implements JavaSerializable {
+  k: unknown = null
+  v: unknown = null
+
+  readResolve(): unknown {
+    return mapResolve('java.util.Collections$SingletonMap', [[this.k, this.v]])
+  }
+}
+
 export function registerJavaCollections(
   register: typeof ObjectInputStream.RegisterObjectClass,
 ): void {
@@ -355,4 +446,11 @@ export function registerJavaCollections(
   register(JavaPriorityQueue, 'java.util.PriorityQueue', UID.PriorityQueue)
   register(JavaHashtable, 'java.util.Hashtable', UID.Hashtable)
   register(JavaProperties, 'java.util.Properties', UID.Properties)
+  register(JavaCollSer, 'java.util.CollSer', UID.CollSer)
+  register(JavaEmptyList, 'java.util.Collections$EmptyList', UID.EmptyList)
+  register(JavaEmptySet, 'java.util.Collections$EmptySet', UID.EmptySet)
+  register(JavaEmptyMap, 'java.util.Collections$EmptyMap', UID.EmptyMap)
+  register(JavaSingletonList, 'java.util.Collections$SingletonList', UID.SingletonList)
+  register(JavaSingletonSet, 'java.util.Collections$SingletonSet', UID.SingletonSet)
+  register(JavaSingletonMap, 'java.util.Collections$SingletonMap', UID.SingletonMap)
 }

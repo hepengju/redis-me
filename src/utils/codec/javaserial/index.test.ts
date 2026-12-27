@@ -47,6 +47,26 @@ const SAMPLES = {
     'rO0ABXNyABtqYXZhLnV0aWwuR3JlZ29yaWFuQ2FsZW5kYXKPPdfW5bDQwQIAAUoAEGdyZWdvcmlhbkN1dG92ZXJ4cgASamF2YS51dGlsLkNhbGVuZGFy5upNHsjcW44DAAtaAAxhcmVGaWVsZHNTZXRJAA5maXJzdERheU9mV2Vla1oACWlzVGltZVNldFoAB2xlbmllbnRJABZtaW5pbWFsRGF5c0luRmlyc3RXZWVrSQAJbmV4dFN0YW1wSQAVc2VyaWFsVmVyc2lvbk9uU3RyZWFtSgAEdGltZVsABmZpZWxkc3QAAltJWwAFaXNTZXR0AAJbWkwABHpvbmV0ABRMamF2YS91dGlsL1RpbWVab25lO3hwAQAAAAIBAQAAAAEAAAACAAAAAQAAAYvP5WgAdXIAAltJTbpgJnbqsqUCAAB4cAAAABEAAAABAAAH5wAAAAoAAAAvAAAAAwAAAA4AAAE+AAAAAwAAAAIAAAABAAAACgAAABYAAAANAAAAFAAAAAAAAAAAAAAAAHVyAAJbWlePIDkUuF3iAgAAeHAAAAARAQEBAQEBAQEBAQEBAQEBAQFzcgAYamF2YS51dGlsLlNpbXBsZVRpbWVab25l+mddYNFe9aYDABJJAApkc3RTYXZpbmdzSQAGZW5kRGF5SQAMZW5kRGF5T2ZXZWVrSQAHZW5kTW9kZUkACGVuZE1vbnRoSQAHZW5kVGltZUkAC2VuZFRpbWVNb2RlSQAJcmF3T2Zmc2V0SQAVc2VyaWFsVmVyc2lvbk9uU3RyZWFtSQAIc3RhcnREYXlJAA5zdGFydERheU9mV2Vla0kACXN0YXJ0TW9kZUkACnN0YXJ0TW9udGhJAAlzdGFydFRpbWVJAA1zdGFydFRpbWVNb2RlSQAJc3RhcnRZZWFyWgALdXNlRGF5bGlnaHRbAAttb250aExlbmd0aHQAAltCeHIAEmphdmEudXRpbC5UaW1lWm9uZTGz6fV3RKyhAgABTAACSUR0ABJMamF2YS9sYW5nL1N0cmluZzt4cHQAA1VUQwA27oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdXIAAltCrPMX+AYIVOACAAB4cAAAAAwfHB8eHx4fHx4fHh93CgAAAAYAAAAAAAB1cQB+AAYAAAACAAAAAAAAAAB4c3IAGnN1bi51dGlsLmNhbGVuZGFyLlpvbmVJbmZvJNHTzgAdcZsCAAhJAAhjaGVja3N1bUkACmRzdFNhdmluZ3NJAAlyYXdPZmZzZXRJAA1yYXdPZmZzZXREaWZmWgATd2lsbEdNVE9mZnNldENoYW5nZVsAB29mZnNldHNxAH4AAlsAFHNpbXBsZVRpbWVab25lUGFyYW1zcQB+AAJbAAt0cmFuc2l0aW9uc3QAAltKeHEAfgAMcQB+AA8AAAAAAAAAAAAAAAAAAAAAAHBwcHj///Ti+WSsAA==',
   period: 'rO0ABXNyAA1qYXZhLnRpbWUuU2VylV2EuhsiSLIMAAB4cHcNDv////8AAAAC/////Xg=',
   instant: 'rO0ABXNyAA1qYXZhLnRpbWUuU2VylV2EuhsiSLIMAAB4cHcNAv//////////AAAAAHg=',
+  listOf:
+    'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAABdwQAAAADdAABYXQAAWJ0AAbkuK3mlod4',
+  listOfEmpty: 'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAABdwQAAAAAeA==',
+  listOfOne: 'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAABdwQAAAABdAAEb25seXg=',
+  mapOf:
+    'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAADdwQAAAAEdAACazF0AAJ2MXQAAW5zcgARamF2YS5sYW5nLkludGVnZXIS4qCk94GHOAIAAUkABXZhbHVleHIAEGphdmEubGFuZy5OdW1iZXKGrJUdC5TgiwIAAHhwAAAAB3g=',
+  mapOfEmpty: 'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAADdwQAAAAAeA==',
+  mapOfOne: 'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAADdwQAAAACdAABa3QAAXZ4',
+  setOf: 'rO0ABXNyABFqYXZhLnV0aWwuQ29sbFNlcleOq7Y6G6gRAwABSQADdGFneHAAAAACdwQAAAACdAABYXQAAWJ4',
+  nestedImm:
+    'rO0ABXNyABdqYXZhLnV0aWwuTGlua2VkSGFzaE1hcDTATlwQbMD7AgABWgALYWNjZXNzT3JkZXJ4cgARamF2YS51dGlsLkhhc2hNYXAFB9rBwxZg0QMAAkYACmxvYWRGYWN0b3JJAAl0aHJlc2hvbGR4cD9AAAAAAAAMdwgAAAAQAAAAAnQABHRhZ3NzcgARamF2YS51dGlsLkNvbGxTZXJXjqu2OhuoEQMAAUkAA3RhZ3hwAAAAAXcEAAAAAnQABXJlZGlzdAACcWF4dAAFYXR0cnNzcQB+AAQAAAADdwQAAAACdAAFbGV2ZWxzcgARamF2YS5sYW5nLkludGVnZXIS4qCk94GHOAIAAUkABXZhbHVleHIAEGphdmEubGFuZy5OdW1iZXKGrJUdC5TgiwIAAHhwAAAAA3h4AA==',
+  emptyList: 'rO0ABXNyAB9qYXZhLnV0aWwuQ29sbGVjdGlvbnMkRW1wdHlMaXN0ergXtDynnt4CAAB4cA==',
+  singletonList:
+    'rO0ABXNyACNqYXZhLnV0aWwuQ29sbGVjdGlvbnMkU2luZ2xldG9uTGlzdCrvKRA8p5uXAgABTAAHZWxlbWVudHQAEkxqYXZhL2xhbmcvT2JqZWN0O3hwdAABcw==',
+  emptyMap: 'rO0ABXNyAB5qYXZhLnV0aWwuQ29sbGVjdGlvbnMkRW1wdHlNYXBZNhSFWtzn0AIAAHhw',
+  singletonMap:
+    'rO0ABXNyACJqYXZhLnV0aWwuQ29sbGVjdGlvbnMkU2luZ2xldG9uTWFwnyMJkXF/a5ECAAJMAAFrdAASTGphdmEvbGFuZy9PYmplY3Q7TAABdnEAfgABeHB0AAFrdAABdg==',
+  emptySet: 'rO0ABXNyAB5qYXZhLnV0aWwuQ29sbGVjdGlvbnMkRW1wdHlTZXQV9XIdtAPLKAIAAHhw',
+  singletonSet:
+    'rO0ABXNyACJqYXZhLnV0aWwuQ29sbGVjdGlvbnMkU2luZ2xldG9uU2V0LFJBmCnAsb8CAAFMAAdlbGVtZW50dAASTGphdmEvbGFuZy9PYmplY3Q7eHB0AAFz',
 } as const
 
 describe('javaserial', () => {
@@ -138,11 +158,35 @@ describe('javaserial', () => {
       SAMPLES.properties,
       SAMPLES.simpletz,
       SAMPLES.calendar,
+      SAMPLES.listOf,
+      SAMPLES.mapOf,
+      SAMPLES.emptyList,
+      SAMPLES.singletonMap,
     ]) {
       javaSerBase64ToValue(b64)
     }
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+
+  it('解码 List.of / Map.of / Set.of 与 Collections 空/单元素集合', () => {
+    expect(javaSerBase64ToValue(SAMPLES.listOf)).toEqual(['a', 'b', '中文'])
+    expect(javaSerBase64ToValue(SAMPLES.listOfEmpty)).toEqual([])
+    expect(javaSerBase64ToValue(SAMPLES.listOfOne)).toEqual(['only'])
+    expect(javaSerBase64ToValue(SAMPLES.mapOf)).toEqual({ k1: 'v1', n: 7 })
+    expect(javaSerBase64ToValue(SAMPLES.mapOfEmpty)).toEqual({})
+    expect(javaSerBase64ToValue(SAMPLES.mapOfOne)).toEqual({ k: 'v' })
+    expect(javaSerBase64ToValue(SAMPLES.setOf)).toEqual(['a', 'b'])
+    expect(javaSerBase64ToValue(SAMPLES.nestedImm)).toEqual({
+      tags: ['redis', 'qa'],
+      attrs: { level: 3 },
+    })
+    expect(javaSerBase64ToValue(SAMPLES.emptyList)).toEqual([])
+    expect(javaSerBase64ToValue(SAMPLES.singletonList)).toEqual(['s'])
+    expect(javaSerBase64ToValue(SAMPLES.emptyMap)).toEqual({})
+    expect(javaSerBase64ToValue(SAMPLES.singletonMap)).toEqual({ k: 'v' })
+    expect(javaSerBase64ToValue(SAMPLES.emptySet)).toEqual([])
+    expect(javaSerBase64ToValue(SAMPLES.singletonSet)).toEqual(['s'])
   })
 
   it('Period / Instant 负值按 signed 展示', () => {
