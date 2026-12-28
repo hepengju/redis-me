@@ -2527,14 +2527,14 @@ onUnmounted(() => {
                 <template v-if="showMore">
                   <el-link
                     type="primary"
-                    :underline="false"
+                    underline="never"
                     class="footer-load-link"
                     @click="refreshKey(false, true, false)">
                     <me-icon icon="me-icon-load-more" :name="t('redisValue.loadMore')" />
                   </el-link>
                   <el-link
                     type="primary"
-                    :underline="false"
+                    underline="never"
                     class="footer-load-link"
                     @click="refreshKey(false, true, true)">
                     <me-icon icon="me-icon-load-all" :name="t('redisValue.loadAll')" />

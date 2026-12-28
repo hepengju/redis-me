@@ -29,6 +29,10 @@
 
 新增或较大改动时，在关键位置补简短中文注释：数据模型的字段含义与空值约定、非显而易见的流程、模块入口、`settings` 新字段用途。自解释命名和与模板重复的说明不用注。
 
+## Element Plus
+
+- `el-link` 的 `underline` 只用 `'always' | 'hover' | 'never'`。不要写布尔值（`:underline="false"` / `true`，或 `underline` 当布尔属性）。Element Plus 2.14+ 会在控制台告警，3.0 将移除。无下划线写 `underline="never"`。命令帮助等列表会按行渲染 `me-website`，一处漏改就会刷出很多条。
+
 ## me-table 列与导出同步
 
 MeTable 的列只通过 `columns`（`MeColumn[]`）描述，同时驱动渲染、排序、导出和 `#cell-${key}` / `#header-${key}` 插槽。

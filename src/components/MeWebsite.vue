@@ -98,7 +98,8 @@ const sites = computed(() => {
 
 <template>
   <el-dropdown @command="handleCommand" trigger="hover" :placement :style="{ marginLeft }">
-    <el-link v-if="label" type="primary" :underline="false">{{ label }}</el-link>
+    <!-- underline 用 never：Element Plus 2.14+ 布尔值会告警，3.0 将移除 -->
+    <el-link v-if="label" type="primary" underline="never">{{ label }}</el-link>
     <me-icon v-else class="icon-btn me-website-icon" icon="me-icon-website" />
     <template #dropdown>
       <el-dropdown-menu>
