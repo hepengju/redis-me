@@ -226,7 +226,7 @@ defineExpose({ open })
     v-model="visible"
     icon="el-icon-reading"
     :title="t('redisTerminal.commandTitle')"
-    width="80vw"
+    width="88vw"
     body-height="72vh">
     <div class="cmd-help">
       <aside class="cmd-help-side">
@@ -392,6 +392,8 @@ defineExpose({ open })
   /* 只把右侧表格下沿往下延，左侧搜索分类不动 */
   align-self: flex-start;
   height: calc(100% + 10px);
+  /* 与左侧分类列表同为 13px，避免表格仍停在正文 14px */
+  font-size: 13px;
 }
 
 .cmd-help-head,
@@ -399,7 +401,7 @@ defineExpose({ open })
   display: grid;
   grid-template-columns: 150px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px;
   align-items: start;
 }
 
@@ -443,6 +445,7 @@ defineExpose({ open })
 
   :deep(.el-link) {
     font-family: var(--code-font);
+    font-size: 13px;
     font-weight: 400;
     color: var(--el-color-primary);
     white-space: normal;
@@ -473,7 +476,7 @@ defineExpose({ open })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: calc(var(--el-font-size-base) * 1.45);
+  height: calc(13px * 1.45);
   padding: 0;
   border: none;
   background: none;
