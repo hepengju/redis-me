@@ -439,12 +439,11 @@ defineExpose({ open })
 
 .cmd-help-name {
   font-family: var(--code-font);
-  font-weight: 700;
   word-break: break-word;
 
   :deep(.el-link) {
     font-family: var(--code-font);
-    font-weight: 700;
+    font-weight: 400;
     color: var(--el-color-primary);
     white-space: normal;
     height: auto;
@@ -464,18 +463,17 @@ defineExpose({ open })
   /* 右侧留给复制按钮，避免长用法盖住图标 */
   padding-right: 20px;
   font-family: var(--code-font);
-  font-size: 12px;
 }
 
 .cmd-help-copy {
-  /* 固定在用法列右侧；高度跟用法首行行盒一致，图标垂直居中，换行时位置不变 */
+  /* 固定在用法列右侧；高度跟三列首行一致，图标落在这一行中间，换行时位置不变 */
   position: absolute;
   top: 0;
   right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: calc(12px * 1.45);
+  height: calc(var(--el-font-size-base) * 1.45);
   padding: 0;
   border: none;
   background: none;
