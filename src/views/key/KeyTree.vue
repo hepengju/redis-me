@@ -440,11 +440,33 @@ function getNodeClass(node: TreeNode) {
   return clazz
 }
 
+// 点击展开时：下一层恰好 1 个文件夹则沿单链继续展开；叶子或分叉即停
+function autoExpandSingleChildChain(node: TreeNode): void {
+  const extra: string[] = []
+  let current = node
+  while (true) {
+    const children = current.children ?? []
+    if (children.length !== 1 || children[0].isLeaf) break
+    extra.push(String(children[0].key))
+    current = children[0]
+  }
+  if (extra.length === 0) return
+  const next = [...expandedKeys.value]
+  let changed = false
+  for (const id of extra) {
+    if (next.includes(id)) continue
+    next.push(id)
+    changed = true
+  }
+  if (changed) expandedKeys.value = next
+}
+
 function onNodeExpand(_data: unknown, node: TreeNode) {
   const key = String(node.key)
   if (!expandedKeys.value.includes(key)) {
     expandedKeys.value = [...expandedKeys.value, key]
   }
+  autoExpandSingleChildChain(node)
   if (node.data?.isFavoriteFolderRoot) {
     emit('folderExpand', node.data.favFolderPath ?? logicalFolderPath(node))
   }
