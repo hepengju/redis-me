@@ -22,30 +22,31 @@ const KEY_TYPES: {
 }[] = [
   { short: 'S', label: 'String', ipc: 'string', color: 'primary', view: true },
   { short: 'H', label: 'Hash', ipc: 'hash', color: 'success', view: true },
-  { short: 'L', label: 'List', ipc: 'list', color: 'info', view: true },
-  { short: 'A', label: 'Array', ipc: 'array', color: 'info', view: true },
-  { short: 'E', label: 'Set', ipc: 'set', color: 'warning', view: true },
-  { short: 'Z', label: 'SortedSet', ipc: 'zset', color: 'warning', view: true },
-  { short: 'V', label: 'VectorSet', ipc: 'vectorset', color: 'warning', view: true },
-  { short: 'X', label: 'Stream', ipc: 'stream', color: 'danger', view: true },
-  { short: 'J', label: 'Json', ipc: 'json', raw: 'ReJSON-RL', color: 'danger', view: true },
+  { short: 'L', label: 'List', ipc: 'list', color: 'warning', view: true },
+  { short: 'E', label: 'Set', ipc: 'set', color: 'danger', view: true },
+  { short: 'Z', label: 'SortedSet', ipc: 'zset', color: 'danger', view: true },
+  { short: 'V', label: 'VectorSet', ipc: 'vectorset', color: 'danger', view: true },
+  // Array 较新、用得少，排在常用集合类型后面
+  { short: 'A', label: 'Array', ipc: 'array', color: 'warning', view: true },
+  { short: 'X', label: 'Stream', ipc: 'stream', color: 'info', view: true },
+  { short: 'J', label: 'Json', ipc: 'json', raw: 'ReJSON-RL', color: 'info', view: true },
   {
     short: 'T',
     label: 'TimeSeries',
     ipc: 'timeseries',
     raw: 'TSDB-TYPE',
-    color: 'danger',
+    color: 'info',
     view: true,
   },
-  // 模块类型共用 danger，和 Stream / Json / TimeSeries 一组。List / Array 保持 info
+  // Stream 与模块类型共用 info。List / Array 用 warning，Set / SortedSet / VectorSet 用 danger
   // 简称优先名字首字母。T 是 TimeSeries，所以 TopK / TDigest / Trie 用名字里的下一个字母
-  { short: 'B', label: 'Bloom', ipc: 'bloom', raw: 'MBbloom--', color: 'danger' },
-  { short: 'C', label: 'Cuckoo', ipc: 'cuckoo', raw: 'MBbloomCF', color: 'danger' },
-  { short: 'M', label: 'CMS', ipc: 'cms', raw: 'CMSk-TYPE', color: 'danger' },
-  { short: 'K', label: 'TopK', ipc: 'topk', raw: 'TopK-TYPE', color: 'danger' },
-  { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'danger' },
-  { short: 'R', label: 'Trie', ipc: 'trie', raw: 'trietype0', color: 'danger' },
-  { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'danger' },
+  { short: 'B', label: 'Bloom', ipc: 'bloom', raw: 'MBbloom--', color: 'info' },
+  { short: 'C', label: 'Cuckoo', ipc: 'cuckoo', raw: 'MBbloomCF', color: 'info' },
+  { short: 'M', label: 'CMS', ipc: 'cms', raw: 'CMSk-TYPE', color: 'info' },
+  { short: 'K', label: 'TopK', ipc: 'topk', raw: 'TopK-TYPE', color: 'info' },
+  { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'info' },
+  { short: 'R', label: 'Trie', ipc: 'trie', raw: 'trietype0', color: 'info' },
+  { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'info' },
 ]
 
 function findKeyType(name: string) {

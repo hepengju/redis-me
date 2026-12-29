@@ -118,10 +118,10 @@ describe('meType / meKeyShort', () => {
       'S',
       'H',
       'L',
-      'A',
       'E',
       'Z',
       'V',
+      'A',
       'X',
       'J',
       'T',
@@ -157,18 +157,19 @@ describe('meType / meKeyShort', () => {
   it('颜色与空值默认', () => {
     expect(meType('string')).toBe('primary')
     expect(meType('hash')).toBe('success')
-    expect(meType('list')).toBe('info')
-    expect(meType('array')).toBe('info')
-    expect(meType('set')).toBe('warning')
-    expect(meType('vectorset')).toBe('warning')
-    expect(meType('stream')).toBe('danger')
-    expect(meType('json')).toBe('danger')
-    expect(meType('timeseries')).toBe('danger')
-    expect(meType('bloom')).toBe('danger')
-    expect(meType('cuckoo')).toBe('danger')
-    expect(meType('topk')).toBe('danger')
-    expect(meType('trie')).toBe('danger')
-    expect(meType('bloomfltr')).toBe('danger')
+    expect(meType('list')).toBe('warning')
+    expect(meType('array')).toBe('warning')
+    expect(meType('set')).toBe('danger')
+    expect(meType('zset')).toBe('danger')
+    expect(meType('vectorset')).toBe('danger')
+    expect(meType('stream')).toBe('info')
+    expect(meType('json')).toBe('info')
+    expect(meType('timeseries')).toBe('info')
+    expect(meType('bloom')).toBe('info')
+    expect(meType('cuckoo')).toBe('info')
+    expect(meType('topk')).toBe('info')
+    expect(meType('trie')).toBe('info')
+    expect(meType('bloomfltr')).toBe('info')
     expect(meType(null)).toBe('info')
     expect(meType('nope')).toBe('info')
     expect(meKeyShort(null)).toBe('?')
