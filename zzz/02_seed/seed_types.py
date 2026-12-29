@@ -544,6 +544,28 @@ def seed_bloom(redis: RedisCli) -> list[str]:
     return keys
 
 
+def seed_trie(redis: RedisCli) -> list[str]:
+    """FT.SUGADD 写出 TYPE 为 trietype0 的建议词典。无 RedisSearch 则跳过。"""
+    probe = k("type", "trie", "_probe")
+    try:
+        redis.call("FT.SUGADD", probe, "x", "1")
+        redis.delete(probe)
+    except RedisError as e:
+        redis.delete(probe)
+        if redis.unknown_command(e):
+            skip("trie", "当前实例不支持 FT.SUGADD（需 RedisSearch）")
+            return []
+        raise
+
+    key = k("type", "trie")
+    rewrite(redis, key)
+    redis.call("FT.SUGADD", key, "alice", "1")
+    redis.call("FT.SUGADD", key, "bob", "0.8")
+    redis.call("FT.SUGADD", key, "张三", "0.5")
+    log(f"FT.SUGADD {key}")
+    return [key]
+
+
 def _drop_index(redis: RedisCli, name: str) -> None:
     try:
         redis.call("FT.DROPINDEX", name)
@@ -723,6 +745,7 @@ def seed_all(redis: RedisCli) -> None:
     seed_vset(redis)
     seed_ts(redis)
     seed_bloom(redis)
+    seed_trie(redis)
     seed_search(redis)
     log(f"done types/encodings under {PREFIX}type:*  {PREFIX}enc:obj:*  {PREFIX}array:* …")
 

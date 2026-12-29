@@ -41,7 +41,8 @@ python seed.py --only types,tree,charset
 | `RedisME:vset:huge`                 | Vector Set 9999 元素，加载全部测暂停/继续                                                                      |
 | `RedisME:vset:noquant`              | Vector Set `NOQUANT`，量化类型 f32                                                                             |
 | `RedisME:ts:labeled`                | TimeSeries INFO；`ts:uncompressed` 为未压缩 chunk                                                              |
-| `RedisME:type:bf`                   | Bloom；同组还有 `cf` / `cms` / `topk` / `tdigest`，看未知类型展示                                              |
+| `RedisME:type:bf`                   | Bloom；同组还有 `cf` / `cms` / `topk` / `tdigest`。Valkey 上 `bf` 的 TYPE 是 `bloomfltr`                       |
+| `RedisME:type:trie`                 | Trie 建议词典（需 RedisSearch）；TYPE 为 `trietype0`                                                           |
 | `RedisME:idx:hash`                  | RedisSearch Hash 索引，含同义词 `qa-syn`。另有 `idx:json` / `idx:geo` / `idx:vec`                              |
 | `RedisME:enc:obj:string-int`        | 内部编码 int / embstr / raw；`set-hashtable`、`zset-wide` 看通用编码（8.12 的 zset 可能是 btree）              |
 | `RedisME:enc:view:strjson`          | StrJson                                                                                                        |
