@@ -54,7 +54,12 @@ import { clearKeyMemoryCacheForConn } from '@/utils/redis/key-memory-cache'
 import { clearKeyTtlCacheForConn } from '@/utils/redis/key-ttl-cache'
 import { clearKeyTypeCacheForConn } from '@/utils/redis/key-type-cache'
 import { FT_QUERY_HISTORY_KEY, rememberFtQuery } from '@/utils/redis/query-history'
-import { KEY_TYPE_LIST, meKeyShort, toRedisTypeName } from '@/utils/redis/redis-display'
+import {
+  KEY_TYPE_ADD_LIST,
+  KEY_TYPE_LIST,
+  meKeyShort,
+  toRedisTypeName,
+} from '@/utils/redis/redis-display'
 import {
   buildScanPattern,
   buildLocalFilterPattern,
@@ -1769,7 +1774,7 @@ async function mockData(): Promise<void> {
               </el-tag>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-for="item in KEY_TYPE_LIST" :command="item.value">
+                  <el-dropdown-item v-for="item in KEY_TYPE_ADD_LIST" :command="item.value">
                     <el-tag :type="item.type" effect="dark" style="width: 26px" hit>
                       {{ meKeyShort(item.value) }}
                     </el-tag>

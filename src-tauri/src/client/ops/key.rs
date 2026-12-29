@@ -33,7 +33,7 @@ pub fn set0(mut conn: MutexGuard<impl Commands>, param: RedisSetParam) -> AnyRes
     // 解析输入格式为字节（MsgPack 由前端编码为 base64 后传入）
     let bytes = parse_bytes(&param.value, &format)?;
 
-    if param.key_type.unwrap_or_default() == ME_JSON_TYPE_NAME {
+    if param.key_type.unwrap_or_default() == "json" {
         // json 类型
         let value: serde_json::Value =
             serde_json::from_str(&param.value).with_context(|| "json parse error")?;

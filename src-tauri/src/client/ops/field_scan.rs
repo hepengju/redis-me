@@ -964,10 +964,16 @@ fn field_scan_0_get(
             let items = field_scan_timeseries_page(conn, key, param, &mut cc)?;
             Some(serde_json::to_value(items)?)
         }
-        ValueType::Unknown(_) => {
+        // 没有内容视图的类型（Bloom 家族、Trie、未知模块名）：空值，避免 KeyTypeUnknown
+        ValueType::Unknown(ref s) if s.eq_ignore_ascii_case("none") => {
             handle_other_value_type(&key_type, key)?;
             None
         }
+        _ if is_opaque_value_type(&key_type) => {
+            cc.finished = true;
+            Some(serde_json::json!([]))
+        }
+        // 有内容视图却没写扫描分支：不要伪装成空面板，落到后面的不支持错误
         _ => None,
     };
     Ok((value, key_type, cc, length, value_truncated))

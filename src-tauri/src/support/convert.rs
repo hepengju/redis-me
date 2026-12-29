@@ -6,8 +6,7 @@
 use crate::model::*;
 use crate::support::error::AppError;
 use crate::support::util::{
-    AnyResult, ME_JSON_TYPE_NAME, ME_TIMESERIES_TYPE_NAME, REDIS_JSON_TYPE_NAME,
-    REDIS_TIMESERIES_TYPE_NAME, format_bytes, redis_value_to_bulk_bytes, redis_value_to_string,
+    AnyResult, format_bytes, redis_value_to_bulk_bytes, redis_value_to_string,
 };
 use anyhow::bail;
 use log::info;
@@ -18,21 +17,105 @@ use std::collections::{HashMap, HashSet};
 type XRangeField = (Vec<u8>, Vec<u8>);
 type XRangeEntry = (Vec<u8>, Vec<XRangeField>);
 
-/// `ValueType` 转成界面上的小写类型名（json / timeseries / array 等）。
+/// 模块类型：界面 IPC 名与 Redis `TYPE` 原始名不同。变体对齐 redis-rs `ValueType`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModuleKeyType {
+    Json,
+    TimeSeries,
+    Bloom,
+    Cuckoo,
+    Cms,
+    TopK,
+    TDigest,
+    Trie,
+}
+
+impl ModuleKeyType {
+    /// 变体、界面 IPC 名、Redis `TYPE` 原文。`SCAN TYPE` 用原文。
+    const ALL: [(Self, &'static str, &'static str); 8] = [
+        (Self::Json, "json", "ReJSON-RL"),
+        (Self::TimeSeries, "timeseries", "TSDB-TYPE"),
+        (Self::Bloom, "bloom", "MBbloom--"),
+        (Self::Cuckoo, "cuckoo", "MBbloomCF"),
+        (Self::Cms, "cms", "CMSk-TYPE"),
+        (Self::TopK, "topk", "TopK-TYPE"),
+        (Self::TDigest, "tdigest", "TDIS-TYPE"),
+        (Self::Trie, "trie", "trietype0"),
+    ];
+
+    fn names(self) -> (&'static str, &'static str) {
+        Self::ALL
+            .iter()
+            .find(|row| row.0 == self)
+            .map(|row| (row.1, row.2))
+            .expect("ModuleKeyType 都在 ALL 里")
+    }
+
+    fn ui_name(self) -> &'static str {
+        self.names().0
+    }
+
+    fn redis_name(self) -> &'static str {
+        self.names().1
+    }
+
+    fn value_type(self) -> ValueType {
+        self.redis_name().into()
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find_map(|(kind, ui, redis)| {
+            (name.eq_ignore_ascii_case(ui) || name.eq_ignore_ascii_case(redis)).then_some(kind)
+        })
+    }
+}
+
+/// `ValueType` 转成界面上的小写类型名（json / timeseries / bloom 等）。
+/// redis-rs 先给出 TYPE 原文，再交给 `ui_key_type_str`。
 pub fn ui_key_type(key_type: ValueType) -> String {
-    let key_type: String = key_type.into();
-    ui_key_type_str(&key_type)
+    let raw: String = key_type.into();
+    ui_key_type_str(&raw)
 }
 
 /// 界面类型名或 `TYPE` 回复转回 `ValueType`。认不出的名字原样放进 `Unknown`。
 pub fn to_key_type(key_type: &str) -> ValueType {
-    match key_type {
-        ME_JSON_TYPE_NAME => ValueType::JSON,
-        // 前端 KEY_TYPE_LIST / SCAN 用 timeseries；TYPE 原始名也可经 From 落到 TimeSeries
-        s if s.eq_ignore_ascii_case(ME_TIMESERIES_TYPE_NAME) => ValueType::TimeSeries,
+    if let Some(module) = ModuleKeyType::from_name(key_type) {
+        module.value_type()
+    } else if key_type.eq_ignore_ascii_case("array") {
         // 规范化为小写 "array"，与 TYPE 回复一致，便于 is_array_type 识别
-        s if s.eq_ignore_ascii_case("array") => ValueType::Unknown("array".into()),
-        _ => key_type.into(),
+        ValueType::Unknown("array".into())
+    } else {
+        key_type.into()
+    }
+}
+
+/// 界面名换成 `SCAN TYPE` 要的原始模块名；非模块类型原样返回。
+pub fn redis_scan_type_name(scan_type: &str) -> String {
+    ModuleKeyType::from_name(scan_type)
+        .map(|t| t.redis_name().to_string())
+        .unwrap_or_else(|| scan_type.to_string())
+}
+
+/// 没有内容视图的类型：Bloom 家族、Trie、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
+/// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
+/// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
+pub fn is_opaque_value_type(t: &ValueType) -> bool {
+    if is_array_type(t) {
+        return false;
+    }
+    match t {
+        ValueType::None
+        | ValueType::String
+        | ValueType::List
+        | ValueType::Set
+        | ValueType::ZSet
+        | ValueType::Hash
+        | ValueType::Stream
+        | ValueType::VectorSet
+        | ValueType::JSON
+        | ValueType::TimeSeries => false,
+        ValueType::Unknown(s) if s.eq_ignore_ascii_case("none") => false,
+        _ => true,
     }
 }
 
@@ -350,15 +433,11 @@ pub fn ts_info_total_samples(raw: &Value) -> Option<u64> {
 
 // ------------------------------ 仅本文件使用 ------------------------------
 
-/// `TYPE` 等返回的原始类型名（含模块名如 ReJSON-RL / TSDB-TYPE）统一为与 `ui_key_type` 一致的展示名
+/// `TYPE` 等返回的原始类型名（含模块名如 ReJSON-RL / TSDB-TYPE / MBbloom--）统一为与 `ui_key_type` 一致的展示名
 fn ui_key_type_str(key_type: &str) -> String {
-    if key_type == REDIS_JSON_TYPE_NAME {
-        ME_JSON_TYPE_NAME.to_string()
-    } else if key_type == REDIS_TIMESERIES_TYPE_NAME {
-        ME_TIMESERIES_TYPE_NAME.to_string()
-    } else {
-        key_type.to_string()
-    }
+    ModuleKeyType::from_name(key_type)
+        .map(|t| t.ui_name().to_string())
+        .unwrap_or_else(|| key_type.to_string())
 }
 
 /// 一条 Stream 消息的字段表转成字符串。嵌套值用换行展开。
@@ -476,14 +555,39 @@ mod tests {
     /// 模块类型名和界面名双向对应；Array 仍走 Unknown，索引不能是负数。
     #[test]
     fn module_types_and_array_index() {
-        assert_eq!(ui_key_type_str(REDIS_JSON_TYPE_NAME), ME_JSON_TYPE_NAME);
-        assert_eq!(
-            ui_key_type_str(REDIS_TIMESERIES_TYPE_NAME),
-            ME_TIMESERIES_TYPE_NAME
-        );
+        assert_eq!(ui_key_type_str("ReJSON-RL"), "json");
+        assert_eq!(ui_key_type_str("TSDB-TYPE"), "timeseries");
         assert_eq!(ui_key_type_str("hash"), "hash");
+        assert_eq!(ui_key_type_str("MBbloom--"), "bloom");
+        assert_eq!(ui_key_type_str("mbbloomcf"), "cuckoo");
+        assert_eq!(ui_key_type_str("CMSk-TYPE"), "cms");
+        assert_eq!(ui_key_type_str("TopK-TYPE"), "topk");
+        assert_eq!(ui_key_type_str("TDIS-TYPE"), "tdigest");
         assert!(matches!(to_key_type("json"), ValueType::JSON));
         assert!(matches!(to_key_type("TimeSeries"), ValueType::TimeSeries));
+        assert!(matches!(to_key_type("bloom"), ValueType::BloomFilterRedis));
+        assert!(matches!(to_key_type("MBbloomCF"), ValueType::CuckooFilter));
+        assert!(matches!(to_key_type("cms"), ValueType::CountMin));
+        assert!(matches!(to_key_type("TopK-TYPE"), ValueType::TopK));
+        assert!(matches!(to_key_type("tdigest"), ValueType::TDigest));
+        assert!(matches!(to_key_type("trietype0"), ValueType::Trie));
+        assert!(matches!(
+            to_key_type("bloomfltr"),
+            ValueType::BloomFilterValKey
+        ));
+        assert_eq!(ui_key_type(ValueType::BloomFilterValKey), "bloomfltr");
+        assert_eq!(ui_key_type_str("trietype0"), "trie");
+        assert_eq!(redis_scan_type_name("trie"), "trietype0");
+        assert!(is_opaque_value_type(&to_key_type("trie")));
+        assert!(is_opaque_value_type(&to_key_type("bloom")));
+        assert!(is_opaque_value_type(&ValueType::Unknown(
+            "some-module".into()
+        )));
+        assert!(!is_opaque_value_type(&to_key_type("hash")));
+        assert!(!is_opaque_value_type(&to_key_type("array")));
+        assert!(!is_opaque_value_type(&ValueType::Unknown("none".into())));
+        assert_eq!(redis_scan_type_name("bloom"), "MBbloom--");
+        assert_eq!(redis_scan_type_name("hash"), "hash");
         assert!(is_array_type(&to_key_type("Array")));
         assert!(!is_array_type(&to_key_type("hash")));
         assert_eq!(parse_array_index(" 12 ").unwrap(), 12);
@@ -534,10 +638,10 @@ mod tests {
 
         let sizes = tuple_to_key_size(vec![
             (b"small".to_vec(), 1, "string".into()),
-            (b"big".to_vec(), 9, REDIS_JSON_TYPE_NAME.into()),
+            (b"big".to_vec(), 9, "ReJSON-RL".into()),
         ]);
         assert_eq!(sizes[0].key, "big");
-        assert_eq!(sizes[0].key_type, ME_JSON_TYPE_NAME);
+        assert_eq!(sizes[0].key_type, "json");
         assert_eq!(sizes[1].size, 1);
     }
 

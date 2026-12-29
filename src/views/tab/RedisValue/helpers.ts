@@ -290,6 +290,14 @@ export const KEY_TYPE_TO_GROUP: Record<string, string> = {
   array: 'array',
   vectorset: 'vector_set',
   timeseries: 'timeseries',
+  bloom: 'bf',
+  bloomfltr: 'bf',
+  cuckoo: 'cf',
+  cms: 'cms',
+  topk: 'topk',
+  tdigest: 'tdigest',
+  // ipc 名 trie；命令文档分组是 suggestion（FT.SUG*），TYPE 原文是 trietype0
+  trie: 'suggestion',
 }
 
 // 扫描纯函数

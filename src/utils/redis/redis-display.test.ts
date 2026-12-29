@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vite-plus/test'
 import i18n from '@/locales'
 import type { RedisNode } from '@/types/tauri-specta'
 import {
+  KEY_TYPE_ADD_LIST,
   KEY_TYPE_LIST,
   enrichNodeList,
+  hasValueView,
   meKeyShort,
   meType,
   toKeyTypeLabel,
+  toRedisRawType,
   toRedisTypeName,
 } from '@/utils/redis/redis-display'
 
@@ -46,11 +49,38 @@ describe('toKeyTypeLabel', () => {
     expect(toKeyTypeLabel('array')).toBe('Array')
     expect(toKeyTypeLabel('tsdb-type')).toBe('TimeSeries')
     expect(toKeyTypeLabel('timeseries')).toBe('TimeSeries')
+    expect(toKeyTypeLabel('MBbloom--')).toBe('Bloom')
+    expect(toKeyTypeLabel('bloom')).toBe('Bloom')
+    expect(toKeyTypeLabel('MBbloomCF')).toBe('Cuckoo')
+    expect(toKeyTypeLabel('CMSk-TYPE')).toBe('CMS')
+    expect(toKeyTypeLabel('TopK-TYPE')).toBe('TopK')
+    expect(toKeyTypeLabel('TDIS-TYPE')).toBe('TDigest')
     expect(toKeyTypeLabel('String')).toBe('String')
   })
 
   it('未知类型保留原字符串', () => {
     expect(toKeyTypeLabel('FooBar')).toBe('FooBar')
+  })
+})
+
+describe('toRedisRawType', () => {
+  it('键值顶栏用 Redis TYPE 原文', () => {
+    expect(toRedisRawType('string')).toBe('String')
+    expect(toRedisRawType('hash')).toBe('Hash')
+    expect(toRedisRawType('zset')).toBe('SortedSet')
+    expect(toRedisRawType('vectorset')).toBe('VectorSet')
+    expect(toRedisRawType('json')).toBe('ReJSON-RL')
+    expect(toRedisRawType('timeseries')).toBe('TSDB-TYPE')
+    expect(toRedisRawType('bloom')).toBe('MBbloom--')
+    expect(toRedisRawType('cuckoo')).toBe('MBbloomCF')
+    expect(toRedisRawType('cms')).toBe('CMSk-TYPE')
+    expect(toRedisRawType('topk')).toBe('TopK-TYPE')
+    expect(toRedisRawType('tdigest')).toBe('TDIS-TYPE')
+    expect(toRedisRawType('trie')).toBe('trietype0')
+    expect(toRedisRawType('bloomfltr')).toBe('bloomfltr')
+    expect(toRedisRawType('some-module')).toBe('some-module')
+    expect(toRedisRawType(null)).toBe('')
+    expect(toRedisRawType('Custom-TYPE')).toBe('Custom-TYPE')
   })
 })
 
@@ -67,6 +97,18 @@ describe('toRedisTypeName', () => {
     expect(toRedisTypeName('TSDB-TYPE')).toBe('timeseries')
     expect(toRedisTypeName('tsdb-type')).toBe('timeseries')
     expect(toRedisTypeName('ReJSON-RL')).toBe('json')
+    expect(toRedisTypeName('Bloom')).toBe('bloom')
+    expect(toRedisTypeName('MBbloom--')).toBe('bloom')
+    expect(toRedisTypeName('Cuckoo')).toBe('cuckoo')
+    expect(toRedisTypeName('MBbloomCF')).toBe('cuckoo')
+    expect(toRedisTypeName('CMS')).toBe('cms')
+    expect(toRedisTypeName('CMSk-TYPE')).toBe('cms')
+    expect(toRedisTypeName('TopK')).toBe('topk')
+    expect(toRedisTypeName('TopK-TYPE')).toBe('topk')
+    expect(toRedisTypeName('TDigest')).toBe('tdigest')
+    expect(toRedisTypeName('TDIS-TYPE')).toBe('tdigest')
+    expect(toRedisTypeName('trietype0')).toBe('trie')
+    expect(toRedisTypeName('bloomfltr')).toBe('bloomfltr')
   })
 })
 
@@ -83,11 +125,33 @@ describe('meType / meKeyShort', () => {
       'X',
       'J',
       'T',
+      'B',
+      'C',
+      'M',
+      'K',
+      'D',
+      'R',
+      'F',
     ])
     expect(meKeyShort('set')).toBe('E')
     expect(meKeyShort('string')).toBe('S')
     expect(meKeyShort('zset')).toBe('Z')
     expect(meKeyShort('tsdb-type')).toBe('T')
+    expect(meKeyShort('MBbloom--')).toBe('B')
+    expect(meKeyShort('cuckoo')).toBe('C')
+    expect(meKeyShort('cms')).toBe('M')
+    expect(meKeyShort('topk')).toBe('K')
+    expect(meKeyShort('tdigest')).toBe('D')
+    expect(meKeyShort('trietype0')).toBe('R')
+    expect(meKeyShort('bloomfltr')).toBe('F')
+    expect(meKeyShort('some-module')).toBe('?')
+    expect(KEY_TYPE_ADD_LIST.map(item => item.value)).not.toContain('Bloom')
+    expect(KEY_TYPE_ADD_LIST.map(item => item.value)).not.toContain('Trie')
+    expect(hasValueView('hash')).toBe(true)
+    expect(hasValueView('bloom')).toBe(false)
+    expect(hasValueView('MBbloomCF')).toBe(false)
+    expect(hasValueView('trietype0')).toBe(false)
+    expect(hasValueView('some-module')).toBe(false)
   })
 
   it('颜色与空值默认', () => {
@@ -100,6 +164,11 @@ describe('meType / meKeyShort', () => {
     expect(meType('stream')).toBe('danger')
     expect(meType('json')).toBe('danger')
     expect(meType('timeseries')).toBe('danger')
+    expect(meType('bloom')).toBe('danger')
+    expect(meType('cuckoo')).toBe('danger')
+    expect(meType('topk')).toBe('danger')
+    expect(meType('trie')).toBe('danger')
+    expect(meType('bloomfltr')).toBe('danger')
     expect(meType(null)).toBe('info')
     expect(meType('nope')).toBe('info')
     expect(meKeyShort(null)).toBe('?')

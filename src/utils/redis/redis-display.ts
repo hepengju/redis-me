@@ -7,74 +7,96 @@ import type { RedisNode } from '@/types/tauri-specta'
 
 const t = i18n.global.t
 
-/** value：界面展示名（驼峰）；SCAN/新建键经 toRedisTypeName 转 Redis TYPE */
-export const KEY_TYPE_LIST: KeyTypeListItem[] = [
-  { short: 'S', value: 'String', type: 'primary' },
-  { short: 'H', value: 'Hash', type: 'success' },
-  { short: 'L', value: 'List', type: 'info' },
-  { short: 'A', value: 'Array', type: 'info' }, // Redis 8.8；与 List 同色，紧挨 List
-  { short: 'E', value: 'Set', type: 'warning' },
-  { short: 'Z', value: 'SortedSet', type: 'warning' },
-  { short: 'V', value: 'VectorSet', type: 'warning' }, // Redis 8.4+；与 *Set 同色，紧挨 SortedSet
-  { short: 'X', value: 'Stream', type: 'danger' },
-  { short: 'J', value: 'Json', type: 'danger' },
-  { short: 'T', value: 'TimeSeries', type: 'danger' }, // RedisTimeSeries；TYPE=TSDB-TYPE；列表垫底
+/**
+ * 键类型唯一目录。label 是列表/筛选名，ipc 是前后端类型名，raw 是 Redis TYPE。
+ * 模块类型都写 raw，包括和 ipc 相同的 bloomfltr。
+ * view：有内容视图，也可新建。没写 view 的点开是空面板，不进新建键。
+ */
+const KEY_TYPES: {
+  short: string
+  label: string
+  ipc: string
+  raw?: string
+  color: string
+  view?: boolean
+}[] = [
+  { short: 'S', label: 'String', ipc: 'string', color: 'primary', view: true },
+  { short: 'H', label: 'Hash', ipc: 'hash', color: 'success', view: true },
+  { short: 'L', label: 'List', ipc: 'list', color: 'info', view: true },
+  { short: 'A', label: 'Array', ipc: 'array', color: 'info', view: true },
+  { short: 'E', label: 'Set', ipc: 'set', color: 'warning', view: true },
+  { short: 'Z', label: 'SortedSet', ipc: 'zset', color: 'warning', view: true },
+  { short: 'V', label: 'VectorSet', ipc: 'vectorset', color: 'warning', view: true },
+  { short: 'X', label: 'Stream', ipc: 'stream', color: 'danger', view: true },
+  { short: 'J', label: 'Json', ipc: 'json', raw: 'ReJSON-RL', color: 'danger', view: true },
+  {
+    short: 'T',
+    label: 'TimeSeries',
+    ipc: 'timeseries',
+    raw: 'TSDB-TYPE',
+    color: 'danger',
+    view: true,
+  },
+  // 模块类型共用 danger，和 Stream / Json / TimeSeries 一组。List / Array 保持 info
+  // 简称优先名字首字母。T 是 TimeSeries，所以 TopK / TDigest / Trie 用名字里的下一个字母
+  { short: 'B', label: 'Bloom', ipc: 'bloom', raw: 'MBbloom--', color: 'danger' },
+  { short: 'C', label: 'Cuckoo', ipc: 'cuckoo', raw: 'MBbloomCF', color: 'danger' },
+  { short: 'M', label: 'CMS', ipc: 'cms', raw: 'CMSk-TYPE', color: 'danger' },
+  { short: 'K', label: 'TopK', ipc: 'topk', raw: 'TopK-TYPE', color: 'danger' },
+  { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'danger' },
+  { short: 'R', label: 'Trie', ipc: 'trie', raw: 'trietype0', color: 'danger' },
+  { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'danger' },
 ]
+
+function findKeyType(name: string) {
+  const key = name.toLowerCase()
+  return KEY_TYPES.find(
+    item => item.label.toLowerCase() === key || item.ipc === key || item.raw?.toLowerCase() === key,
+  )
+}
+
+/** value：界面展示名（驼峰）；SCAN/新建键经 toRedisTypeName 转 ipc */
+export const KEY_TYPE_LIST: KeyTypeListItem[] = KEY_TYPES.map(item => ({
+  short: item.short,
+  value: item.label,
+  type: item.color,
+}))
 
 const keyTypeMap = new Map(KEY_TYPE_LIST.map(item => [item.value, item.type]))
 const keyShortMap = new Map(KEY_TYPE_LIST.map(item => [item.value, item.short]))
 
-/** Redis TYPE / 旧大写名 / 展示名 → 列表 value（如 zset→SortedSet） */
+/** Redis TYPE / ipc / 展示名 → 列表 value（如 zset→SortedSet） */
 export function toKeyTypeLabel(keyType: string | undefined | null): string {
   if (!keyType) return ''
-  switch (keyType.toLowerCase()) {
-    case 'zset':
-    case 'sortedset':
-      return 'SortedSet'
-    case 'vectorset':
-      return 'VectorSet'
-    case 'rejson-rl':
-    case 'json':
-      return 'Json'
-    case 'string':
-      return 'String'
-    case 'hash':
-      return 'Hash'
-    case 'list':
-      return 'List'
-    case 'set':
-      return 'Set'
-    case 'stream':
-      return 'Stream'
-    case 'array':
-      return 'Array'
-    case 'tsdb-type':
-    case 'timeseries':
-      return 'TimeSeries'
-    default:
-      return (
-        KEY_TYPE_LIST.find(i => i.value.toLowerCase() === keyType.toLowerCase())?.value ?? keyType
-      )
-  }
+  return findKeyType(keyType)?.label ?? keyType
 }
 
-/** 展示名或杂糅输入 → Redis TYPE 小写（SCAN / fieldAdd） */
-export function toRedisTypeName(displayOrRedis: string): string {
-  switch (displayOrRedis.toLowerCase()) {
-    case 'sortedset':
-    case 'zset':
-      return 'zset'
-    // 展示名 TimeSeries，以及 TYPE 原始名 TSDB-TYPE → IPC/SCAN 用 timeseries（后端再换成 TSDB-TYPE）
-    case 'timeseries':
-    case 'tsdb-type':
-      return 'timeseries'
-    // TYPE 原始名 ReJSON-RL → IPC/SCAN 用 json（后端再换成 ReJSON-RL）
-    case 'rejson-rl':
-      return 'json'
-    default:
-      return displayOrRedis.toLowerCase()
-  }
+/**
+ * 键值顶栏。有 raw 的显示 Redis TYPE；内置类型没有 raw，仍用展示名（String、SortedSet）。
+ * 列表 Tag、筛选下拉走 toKeyTypeLabel。
+ */
+export function toRedisRawType(keyType: string | undefined | null): string {
+  if (!keyType) return ''
+  const item = findKeyType(keyType)
+  if (!item) return keyType
+  return item.raw ?? item.label
 }
+
+/** 展示名或 Redis TYPE → ipc（SCAN / fieldAdd；后端再把模块名换成 TYPE 原文） */
+export function toRedisTypeName(displayOrRedis: string): string {
+  return findKeyType(displayOrRedis)?.ipc ?? displayOrRedis.toLowerCase()
+}
+
+/** 有内容视图。其余（含未知模块名）点开只显示空面板，也不进新建键 */
+export function hasValueView(keyType: string | undefined | null): boolean {
+  if (!keyType) return false
+  return findKeyType(keyType)?.view === true
+}
+
+/** 新建键下拉：没有内容视图的类型不放入口 */
+export const KEY_TYPE_ADD_LIST: KeyTypeListItem[] = KEY_TYPE_LIST.filter(item =>
+  hasValueView(item.value),
+)
 
 /** 键类型：el-text, el-tag 的 type */
 export function meType(keyType: string | undefined | null): string {

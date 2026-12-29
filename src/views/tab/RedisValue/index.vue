@@ -82,7 +82,7 @@ import { useFavorites, addFavorite, removeFavorite, isFavorited } from '@/utils/
 import { captureKeyMemoryWrite } from '@/utils/redis/key-memory-cache'
 import { invalidateKeyTtl } from '@/utils/redis/key-ttl-cache'
 import { resolveKeyType } from '@/utils/redis/key-type-cache'
-import { toKeyTypeLabel } from '@/utils/redis/redis-display'
+import { hasValueView, toRedisRawType } from '@/utils/redis/redis-display'
 import {
   buildScanPattern,
   buildLocalFilterPattern,
@@ -162,6 +162,7 @@ const arrayType = computed(() => 'array' === redisValue.value?.type)
 const vectorsetType = computed(() => 'vectorset' === redisValue.value?.type)
 const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
+const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
 
 // Hash 字段 TTL（HTTL）：与 settings.hashFieldTtl 同步，换键/刷新不重置
 const scanHashFieldTtl = computed({
@@ -2071,7 +2072,7 @@ const fieldFooterTotalText = computed(() => {
 const showPartialLoadedAlert = computed(() => showMore.value && viewType.value === 'json')
 const textEntries = computed(() => {
   const rv = redisValue.value
-  if (!rv || jsonType.value || stringType.value) return ''
+  if (!rv || jsonType.value || stringType.value || placeholderType.value) return ''
   // 表格视图的 已加载/筛选 已集中到 MeTable footer 总数文案，底栏不重复
   if (viewType.value === 'table') return ''
   // json 视图部分加载提示条已含总数与已加载，底栏不重复
@@ -2115,7 +2116,7 @@ onUnmounted(() => {
                 icon="me-icon-location"
                 class="suffix-ttl icon-btn"
                 icon-left
-                :name="toKeyTypeLabel(redisValue.type)"
+                :name="toRedisRawType(redisValue.type)"
                 :info="t('redisValue.locateKeyHint')"
                 placement="top"
                 @click.stop="locateKeyInTree" />
@@ -2165,7 +2166,7 @@ onUnmounted(() => {
                 <el-dropdown-item command="copyKey">
                   <me-icon icon="el-icon-document-copy" :name="t('keyTree.copyKey')" />
                 </el-dropdown-item>
-                <el-dropdown-item command="copyValue">
+                <el-dropdown-item v-if="!placeholderType" command="copyValue">
                   <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyValue')" />
                 </el-dropdown-item>
                 <el-dropdown-item command="copyAsCommand" :disabled="copyAsCommandLoading">
@@ -2275,9 +2276,12 @@ onUnmounted(() => {
             </el-button>
           </div>
         </el-alert>
+        <!-- 没有内容视图的类型：只认出类型，详情以后再做 -->
+        <el-empty v-if="placeholderType" :description="t('redisValue.noValueView')" />
+
         <!-- json显示；auto 按内容特征推 json/yaml/markdown；识别中用半透明 loading 盖在 Hex 上 -->
         <me-code
-          v-if="viewType === 'json'"
+          v-else-if="viewType === 'json'"
           mode="auto"
           :loading="customProbePending && stringType"
           :loading-text="t('customCodec.probing', { name: customProbeName })"
@@ -2707,9 +2711,9 @@ onUnmounted(() => {
       <!-- 底栏 -->
       <div class="value-footer me-flex" @click="onFieldPanelOutsideClick">
         <div class="me-flex" style="align-items: center">
-          <!-- 美化/复制：不可美化时不展示，避免与「关闭」同色混淆 -->
+          <!-- 美化/复制：不可美化时不展示，避免与「关闭」同色混淆。空面板没有可复制的值 -->
           <me-icon
-            v-if="prettyEnabled"
+            v-if="prettyEnabled && !placeholderType"
             placement="top-start"
             :info="t('redisValue.prettyHint')"
             class="icon-btn"
@@ -2718,6 +2722,7 @@ onUnmounted(() => {
             @click="isPretty = !isPretty" />
 
           <me-icon
+            v-if="!placeholderType"
             style="font-size: 18px; margin-left: 5px"
             :info="t('redisValue.copyValue')"
             class="icon-btn"
@@ -2793,7 +2798,10 @@ onUnmounted(() => {
           <el-text v-if="textVectorDim"> {{ textVectorDim }} </el-text>
         </div>
 
-        <div class="me-flex" style="position: relative; align-items: center">
+        <div
+          v-if="!placeholderType"
+          class="me-flex"
+          style="position: relative; align-items: center">
           <!-- 底栏贴底：下拉固定向上，避免翻到窗口外 -->
           <el-select
             v-model="bytesFormat"
@@ -3004,6 +3012,10 @@ onUnmounted(() => {
       flex: 1;
       min-height: 0;
       height: auto;
+    }
+
+    :deep(.el-empty) {
+      flex: 1;
     }
 
     .value-table-pane {

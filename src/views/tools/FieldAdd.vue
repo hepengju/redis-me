@@ -14,7 +14,12 @@ import {
   meViewToWire,
   type ViewBytesFormat,
 } from '@/utils/codec/format'
-import { KEY_TYPE_LIST, meType, toKeyTypeLabel, toRedisTypeName } from '@/utils/redis/redis-display'
+import {
+  KEY_TYPE_ADD_LIST,
+  meType,
+  toKeyTypeLabel,
+  toRedisTypeName,
+} from '@/utils/redis/redis-display'
 import { redisKeyWireBase64 } from '@/utils/redis/redis-key'
 import { normalizeTsRangeBound } from '@/utils/redis/ts-range'
 import { parseAttrsInput, parseVectorInput } from '@/utils/redis/vector'
@@ -356,7 +361,7 @@ function handleKeyTypeChange() {
           <el-form-item :label="t('fieldAdd.type')" prop="type">
             <el-select v-model="form.type" style="width: 100%" @change="handleKeyTypeChange">
               <el-option
-                v-for="item in KEY_TYPE_LIST"
+                v-for="item in KEY_TYPE_ADD_LIST"
                 :label="item.value"
                 :value="toRedisTypeName(item.value)">
                 <el-text :type="item.type">{{ item.value }}</el-text>

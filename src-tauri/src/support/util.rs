@@ -52,13 +52,6 @@ pub const EVENT_MIGRATE: &str = "migrate";
 pub const EVENT_COMMAND_LOG: &str = "command-log";
 pub const EVENT_VALUE_DOWNLOAD: &str = "value-download";
 
-pub const ME_JSON_TYPE_NAME: &str = "json";
-pub const REDIS_JSON_TYPE_NAME: &str = "ReJSON-RL";
-
-/// UI / IPC 展示名（小写）；与 `TYPE` 原始名 `TSDB-TYPE` 成对，仿 JSON
-pub const ME_TIMESERIES_TYPE_NAME: &str = "timeseries";
-pub const REDIS_TIMESERIES_TYPE_NAME: &str = "TSDB-TYPE";
-
 /// 将用户输入的命令名按连接 meta.commandMap 映射为服务端实际命令（键为小写，如 `config`）。
 pub fn resolve_command_name(conf: &ConnConfig, cmd: &str) -> String {
     let map = conf.command_map();

@@ -3,6 +3,7 @@
 
 use crate::client::me_client::MeClient;
 use crate::model::*;
+use crate::support::convert::redis_scan_type_name;
 use crate::support::error::AppError;
 use crate::support::util::*;
 use anyhow::bail;
@@ -51,16 +52,11 @@ pub fn scan_1_cmd(cursor: u64, pattern: &str, batch_count: u64, scan_type: Optio
         .arg("count")
         .arg(batch_count);
 
-    if let Some(mut scan_type) = scan_type
+    if let Some(scan_type) = scan_type
         && !scan_type.is_empty()
     {
-        // SCAN TYPE 要原始模块名；UI 用 json / timeseries
-        if scan_type == ME_JSON_TYPE_NAME {
-            scan_type = REDIS_JSON_TYPE_NAME.to_string();
-        } else if scan_type == ME_TIMESERIES_TYPE_NAME {
-            scan_type = REDIS_TIMESERIES_TYPE_NAME.to_string();
-        }
-        cmd.arg("type").arg(scan_type);
+        // SCAN TYPE 要原始模块名；UI 用 json / timeseries / bloom 等
+        cmd.arg("type").arg(redis_scan_type_name(&scan_type));
     }
     cmd
 }
@@ -128,16 +124,23 @@ mod key_scan_cmd_tests {
             .map(|pair| pair[1].clone())
     }
 
-    /// 界面上的 json / timeseries 要换成模块 TYPE 名；空类型不加 TYPE。
+    /// 界面上的 json / timeseries / Bloom 家族要换成模块 TYPE 名；空类型不加 TYPE。
     #[test]
     fn maps_module_type_and_skips_empty() {
         assert_eq!(
-            scan_type_arg(Some(ME_TIMESERIES_TYPE_NAME)).as_deref(),
-            Some(REDIS_TIMESERIES_TYPE_NAME)
+            scan_type_arg(Some("timeseries")).as_deref(),
+            Some("TSDB-TYPE")
         );
+        assert_eq!(scan_type_arg(Some("json")).as_deref(), Some("ReJSON-RL"));
+        assert_eq!(scan_type_arg(Some("bloom")).as_deref(), Some("MBbloom--"));
+        assert_eq!(scan_type_arg(Some("cuckoo")).as_deref(), Some("MBbloomCF"));
+        assert_eq!(scan_type_arg(Some("cms")).as_deref(), Some("CMSk-TYPE"));
+        assert_eq!(scan_type_arg(Some("topk")).as_deref(), Some("TopK-TYPE"));
+        assert_eq!(scan_type_arg(Some("tdigest")).as_deref(), Some("TDIS-TYPE"));
+        assert_eq!(scan_type_arg(Some("trie")).as_deref(), Some("trietype0"));
         assert_eq!(
-            scan_type_arg(Some(ME_JSON_TYPE_NAME)).as_deref(),
-            Some(REDIS_JSON_TYPE_NAME)
+            scan_type_arg(Some("bloomfltr")).as_deref(),
+            Some("bloomfltr")
         );
         assert_eq!(scan_type_arg(None), None);
         assert_eq!(scan_type_arg(Some("")), None);
