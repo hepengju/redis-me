@@ -399,7 +399,7 @@ defineExpose({ open })
 .cmd-help-head,
 .cmd-help-row {
   display: grid;
-  grid-template-columns: 150px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
+  grid-template-columns: 130px minmax(160px, 1fr) minmax(160px, 1fr);
   gap: 8px;
   padding: 6px;
   align-items: start;
