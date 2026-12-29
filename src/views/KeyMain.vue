@@ -207,6 +207,8 @@ const keyType = ref('ALL')
 const SEARCH_TYPE = 'Search'
 const searchMode = computed(() => keyType.value === SEARCH_TYPE)
 const searchSupported = computed(() => share.capabilities.redisSearchSupported)
+// ALL 算进左列。17 个类型加 ALL 共 18 项，左右各 9 项
+const keyTypeFilterLeftCount = Math.ceil((KEY_TYPE_LIST.length + 1) / 2) - 1
 
 const keyTypeTag = computed(() => {
   const v = keyType.value
@@ -1687,7 +1689,10 @@ async function mockData(): Promise<void> {
           @click="handleKeywordClick"
           @blur="handleInputBlur">
           <template #prepend>
-            <el-dropdown placement="bottom-start" @command="chooseKeyType">
+            <el-dropdown
+              placement="bottom-start"
+              popper-class="key-type-filter-popper"
+              @command="chooseKeyType">
               <el-tag :type="keyTypeTag.type" effect="plain" class="key-type-tag">
                 <!-- ALL 状态用减号图标，与右侧新增键的 + 同款同尺寸 -->
                 <me-icon v-if="keyType === 'ALL'" icon="el-icon-minus" />
@@ -1695,8 +1700,12 @@ async function mockData(): Promise<void> {
                 <template v-else>{{ meKeyShort(keyType) }}</template>
               </el-tag>
               <template #dropdown>
+                <!-- 两列仍用一个 menu：两个 menu 会抢同一个焦点根，界面会卡死 -->
                 <el-dropdown-menu>
-                  <el-dropdown-item v-if="searchSupported" command="Search">
+                  <el-dropdown-item
+                    v-if="searchSupported"
+                    command="Search"
+                    class="key-type-filter-span">
                     <el-tag
                       type="primary"
                       :effect="searchMode ? 'plain' : 'dark'"
@@ -1706,7 +1715,10 @@ async function mockData(): Promise<void> {
                     </el-tag>
                     <el-text style="margin-left: 6px" type="primary">Search</el-text>
                   </el-dropdown-item>
-                  <el-dropdown-item command="ALL" :divided="searchSupported">
+                  <el-dropdown-item
+                    command="ALL"
+                    class="key-type-col-left"
+                    :divided="searchSupported">
                     <el-tag
                       type="info"
                       :effect="'ALL' === keyType ? 'plain' : 'dark'"
@@ -1716,7 +1728,13 @@ async function mockData(): Promise<void> {
                     </el-tag>
                     <el-text style="margin-left: 6px" type="info">ALL</el-text>
                   </el-dropdown-item>
-                  <el-dropdown-item v-for="item in KEY_TYPE_LIST" :command="item.value">
+                  <el-dropdown-item
+                    v-for="(item, index) in KEY_TYPE_LIST"
+                    :key="item.value"
+                    :command="item.value"
+                    :class="
+                      index < keyTypeFilterLeftCount ? 'key-type-col-left' : 'key-type-col-right'
+                    ">
                     <el-tag
                       :type="item.type"
                       :effect="item.value === keyType ? 'plain' : 'dark'"
@@ -2617,6 +2635,31 @@ async function mockData(): Promise<void> {
   /* 选中的键 */
   :deep(.choose-key) {
     background-color: var(--el-color-info-light-8);
+  }
+}
+</style>
+
+<!-- 下拉菜单 teleport 到 body，scoped 选择器选不中 -->
+<style lang="scss">
+// Search 占满一行；其余先竖排左列，再竖排右列
+.key-type-filter-popper .el-dropdown-menu {
+  display: grid;
+  // dense：右列回头填左列旁边的空位，否则会整列沉到底部
+  grid-auto-flow: dense;
+  grid-template-columns: 1fr 1fr;
+  min-width: 248px;
+
+  .el-dropdown-menu__item--divided,
+  .key-type-filter-span {
+    grid-column: 1 / -1;
+  }
+
+  .key-type-col-left {
+    grid-column: 1;
+  }
+
+  .key-type-col-right {
+    grid-column: 2;
   }
 }
 </style>
