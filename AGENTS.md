@@ -64,8 +64,6 @@ MeTable 的列只通过 `columns`（`MeColumn[]`）描述，同时驱动渲染�
 7. **能力探测**：`src-tauri/src/support/capabilities.rs` 按产品分别判断。
 8. **测试**：更新 `redis-version.test.ts`、`cmd/index.test.ts`、`capabilities.rs`。跑 `vp check`、`vp test`、`cargo test --lib --manifest-path src-tauri/Cargo.toml`。
 
-已知取舍：Redis 官方镜像的 JSON 模块键历史未收录，要加就连 tip 一起加。
-
 ```bash
 docker run --rm redis:X.Y redis-cli CONFIG GET '*'
 docker run --rm valkey/valkey:X.Y valkey-cli CONFIG GET '*'

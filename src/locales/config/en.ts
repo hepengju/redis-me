@@ -403,9 +403,9 @@ export const enConfigTip = {
   'cf-expansion-factor': 'Cuckoo filter expansion factor',
   'cf-max-expansions': 'Max number of expansions allowed',
   'stream-idmp-duration':
-    'Time step or period for incremental stream key trimming; exact meaning depends on the streams module version',
+    'Default seconds (1-86400) a stream remembers IDMP identifiers for duplicate detection; XCFGSET can override per stream',
   'stream-idmp-maxsize':
-    'Max entries or bytes processed per incremental trim batch to cap latency per tick',
+    'Default max IDMP identifiers (1-10000) tracked per producer per stream; XCFGSET can override per stream',
   'tls-auth-clients-user':
     'Map TLS client certificates to ACL users (e.g. off/on); ties cert identity to ACL, semantics vary by release',
   'vset-force-single-threaded-execution':
@@ -588,4 +588,8 @@ export const enConfigTip = {
     'Thread pool size for asynchronous disk-index reads (internal). Default 16',
   'search-_disk-async-read-queue-factor':
     'Queue depth factor for asynchronous disk-index reads (internal). Default 1',
+  'json-auto-create-deep-paths':
+    'Let JSON writes such as JSON.SET create missing parent objects along a path; array indexes are not created. Use the same value on every node of a shard and when replaying AOF to avoid data divergence. Default no',
+  'json-legacy-rdb-depth-limit':
+    'Limit JSON nesting depth to 128 when loading from RDB or RESTORE. Deeper documents make RESTORE fail and can block startup or replica full sync. Default no',
 } as const

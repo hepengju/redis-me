@@ -2178,6 +2178,8 @@ export const redisConfDict: RedisConfDictRoot = {
     'io-threads': '1',
     'io-threads-client-types': 'all',
     'jemalloc-bg-thread': 'yes',
+    'json-auto-create-deep-paths': 'no',
+    'json-legacy-rdb-depth-limit': 'no',
     'key-memory-histograms': 'no',
     'latency-monitor-threshold': '0',
     'latency-tracking': 'yes',

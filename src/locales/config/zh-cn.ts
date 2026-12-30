@@ -311,9 +311,9 @@ export const zhConfigTip = {
   'cf-max-iterations': '插入冲突时最大置换迭代次数',
   'cf-expansion-factor': 'Cuckoo 过滤器扩容因子',
   'cf-max-expansions': '允许的最大扩容次数',
-  'stream-idmp-duration':
-    '流键渐进修剪（incremental trimming）的时间步长或周期相关参数，随模块版本定义',
-  'stream-idmp-maxsize': '渐进修剪每批最多处理的条目或字节数，用于控制单次 CPU/延迟',
+  'stream-idmp-duration': '流保留 IDMP 标识用于去重的默认秒数（1～86400），单个流可用 XCFGSET 覆盖',
+  'stream-idmp-maxsize':
+    '每个流的每个生产者默认最多跟踪的 IDMP 标识数（1～10000），单个流可用 XCFGSET 覆盖',
   'tls-auth-clients-user':
     '是否将 TLS 客户端证书映射到 ACL 用户（如 off/on），用于证书身份与 ACL 联动，语义随版本扩展',
   'vset-force-single-threaded-execution': 'VectorSet 模块是否强制单线程执行（调试用或特定部署）',
@@ -468,4 +468,8 @@ export const zhConfigTip = {
   'search-internal-resp-schema': '搜索模块响应结构的内部开关。默认 no',
   'search-_disk-async-read-pool-size': '磁盘索引异步读线程池大小（内部）。默认 16',
   'search-_disk-async-read-queue-factor': '磁盘索引异步读队列深度系数（内部）。默认 1',
+  'json-auto-create-deep-paths':
+    '允许 JSON.SET 等写命令自动创建路径上缺失的父级对象，不创建数组下标。同一分片各节点及重放 AOF 时须保持一致，否则数据可能分叉。默认 no',
+  'json-legacy-rdb-depth-limit':
+    '从 RDB 或 RESTORE 加载 JSON 时限制嵌套深度不超过 128。超限会使 RESTORE 报错，也可能导致启动或副本全量同步失败。默认 no',
 } as const
