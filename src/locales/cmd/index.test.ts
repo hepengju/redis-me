@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { isReadonlyCommand, parseCommandName } from '@/locales/cmd'
+import { commandFlags, isReadonlyCommand, parseCommandName } from '@/locales/cmd'
 import { enCommands } from '@/locales/cmd/en'
 import { formatCommandHelpSince, isSharedCommandSince } from '@/utils/redis/redis-version'
 
@@ -63,6 +63,60 @@ describe('isReadonlyCommand', () => {
     expect(isReadonlyCommand('FT._LIST')).toBe(true)
     expect(isReadonlyCommand('FT.CREATE idx ON HASH PREFIX 1 u: SCHEMA t TEXT')).toBe(false)
     expect(isReadonlyCommand('FT.DROPINDEX idx')).toBe(false)
+    // 服务端标为 readonly，删除游标仍按写命令拦截
+    expect(isReadonlyCommand('FT.CURSOR DEL idx 1')).toBe(false)
+    expect(isReadonlyCommand('FT.CURSOR READ idx 1')).toBe(true)
+    expect(isReadonlyCommand('HOTKEYS START METRICS 1 CPU')).toBe(false)
+    expect(isReadonlyCommand('HOTKEYS STOP')).toBe(false)
+    expect(isReadonlyCommand('XCFGSET s IDMP-DURATION 100')).toBe(false)
+  })
+
+  it('Bloom 家族命令都有 flags，只放行只读命令', () => {
+    const groups = ['bf', 'cf', 'cms', 'topk', 'tdigest']
+    const rows = enCommands.filter(row => groups.includes(row.group))
+    expect(rows).toHaveLength(49)
+    for (const row of rows) expect(commandFlags[row.key], row.key).toBeDefined()
+    expect(rows.filter(row => isReadonlyCommand(row.key))).toHaveLength(26)
+
+    expect(isReadonlyCommand('bf.info k')).toBe(true)
+    expect(isReadonlyCommand('CF.EXISTS k a')).toBe(true)
+    expect(isReadonlyCommand('CMS.QUERY k a')).toBe(true)
+    expect(isReadonlyCommand('TOPK.LIST k WITHCOUNT')).toBe(true)
+    expect(isReadonlyCommand('TDIGEST.QUANTILE k 0.5')).toBe(true)
+    expect(isReadonlyCommand('BF.ADD k a')).toBe(false)
+    expect(isReadonlyCommand('CF.DEL k a')).toBe(false)
+    expect(isReadonlyCommand('CMS.INCRBY k a 1')).toBe(false)
+    expect(isReadonlyCommand('TOPK.ADD k a')).toBe(false)
+    expect(isReadonlyCommand('TDIGEST.RESET k')).toBe(false)
+  })
+
+  it('JSON 命令只放行只读命令', () => {
+    const rows = enCommands.filter(row => row.group === 'json')
+    expect(rows).toHaveLength(27)
+    expect(rows.filter(row => isReadonlyCommand(row.key)).map(row => row.key)).toEqual([
+      'JSON.ARRINDEX',
+      'JSON.ARRLEN',
+      'JSON.DEBUG',
+      'JSON.DEBUG HELP',
+      'JSON.DEBUG MEMORY',
+      'JSON.GET',
+      'JSON.MGET',
+      'JSON.OBJKEYS',
+      'JSON.OBJLEN',
+      'JSON.RESP',
+      'JSON.STRLEN',
+      'JSON.TYPE',
+    ])
+
+    expect(parseCommandName('json.debug memory k $')).toBe('JSON.DEBUG MEMORY')
+    expect(isReadonlyCommand('json.get k $')).toBe(true)
+    expect(isReadonlyCommand('JSON.SET k $ 1')).toBe(false)
+    expect(isReadonlyCommand('JSON.DEL k')).toBe(false)
+    expect(isReadonlyCommand('JSON.FORGET k')).toBe(false)
+  })
+
+  it('命令帮助里的每条命令都有 flags', () => {
+    expect(enCommands.filter(row => !commandFlags[row.key]).map(row => row.key)).toEqual([])
   })
 })
 

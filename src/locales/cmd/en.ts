@@ -2285,6 +2285,23 @@ export const enCommands: CommandHelpRow[] = [
     usage: 'HOTKEYS RESET',
   },
   {
+    key: 'HOTKEYS START',
+    title: 'HOTKEYS START',
+    group: 'server',
+    summary: 'Starts hotkeys tracking.',
+    since: '8.6.0',
+    usage:
+      'HOTKEYS START METRICS count [CPU] [NET] [COUNT k] [DURATION seconds]\n  [SAMPLE ratio] [SLOTS count slot [slot ...]]',
+  },
+  {
+    key: 'HOTKEYS STOP',
+    title: 'HOTKEYS STOP',
+    group: 'server',
+    summary: 'Stops hotkeys tracking.',
+    since: '8.6.0',
+    usage: 'HOTKEYS STOP',
+  },
+  {
     key: 'HPERSIST',
     title: 'HPERSIST',
     group: 'hash',
@@ -2590,6 +2607,14 @@ export const enCommands: CommandHelpRow[] = [
     summary: 'Multiplies the numeric value at path by a value',
     since: '1.0.0',
     usage: 'JSON.NUMMULTBY key path value',
+  },
+  {
+    key: 'JSON.NUMPOWBY',
+    title: 'JSON.NUMPOWBY',
+    group: 'json',
+    summary: 'Raises the numeric value at path to the power of a value',
+    since: '2.0.0',
+    usage: 'JSON.NUMPOWBY key path value',
   },
   {
     key: 'JSON.OBJKEYS',
@@ -4615,6 +4640,14 @@ export const enCommands: CommandHelpRow[] = [
       'Changes, or acquires, ownership of messages in a consumer group, as if the messages were delivered to as consumer group member.',
     since: '6.2.0',
     usage: 'XAUTOCLAIM key group consumer min-idle-time start [COUNT count]\n  [JUSTID]',
+  },
+  {
+    key: 'XCFGSET',
+    title: 'XCFGSET',
+    group: 'stream',
+    summary: 'Sets the IDMP configuration parameters for a stream.',
+    since: '8.6.0',
+    usage: 'XCFGSET key [IDMP-DURATION idmp-duration]\n  [IDMP-MAXSIZE idmp-maxsize]',
   },
   {
     key: 'XCLAIM',
