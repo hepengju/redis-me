@@ -512,11 +512,13 @@ def seed_bloom(redis: RedisCli) -> list[str]:
         else:
             raise
 
-    def add_mod(suffix: str, setup) -> None:
+    def add_mod(suffix: str, *cmds: tuple[str, ...]) -> None:
+        """依次执行 (命令, 参数...)，键名插在命令之后。"""
         mod_key = k("type", suffix)
         rewrite(redis, mod_key)
         try:
-            setup(mod_key)
+            for cmd, *args in cmds:
+                redis.call(cmd, mod_key, *args)
             keys.append(mod_key)
             log(f"{suffix.upper()} {mod_key}")
         except RedisError as e:
@@ -526,21 +528,10 @@ def seed_bloom(redis: RedisCli) -> list[str]:
             else:
                 raise
 
-    add_mod("cf", lambda key: redis.call("CF.ADD", key, "alice") or redis.call("CF.ADD", key, "bob"))
-    add_mod(
-        "cms",
-        lambda key: redis.call("CMS.INITBYDIM", key, "2000", "5")
-        or redis.call("CMS.INCRBY", key, "alice", "3", "bob", "1"),
-    )
-    add_mod(
-        "topk",
-        lambda key: redis.call("TOPK.RESERVE", key, "5", "50", "4", "0.9")
-        or redis.call("TOPK.ADD", key, "alice", "bob", "alice", "张三"),
-    )
-    add_mod(
-        "tdigest",
-        lambda key: redis.call("TDIGEST.CREATE", key) or redis.call("TDIGEST.ADD", key, "1", "2", "3", "9"),
-    )
+    add_mod("cf", ("CF.ADD", "alice"), ("CF.ADD", "bob"))
+    add_mod("cms", ("CMS.INITBYDIM", "2000", "5"), ("CMS.INCRBY", "alice", "3", "bob", "1"))
+    add_mod("topk", ("TOPK.RESERVE", "5", "50", "4", "0.9"), ("TOPK.ADD", "alice", "bob", "alice", "张三"))
+    add_mod("tdigest", ("TDIGEST.CREATE",), ("TDIGEST.ADD", "1", "2", "3", "9"))
     return keys
 
 
