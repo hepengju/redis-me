@@ -307,15 +307,21 @@ describe('Trie 表格能力', () => {
   })
 })
 
-describe('Bloom 详情能力', () => {
-  it('INFO + 查询，无表格、不可改删行', () => {
+describe('Sketch 详情能力', () => {
+  it('INFO + 查询，无表格、不可改主表行', () => {
     expect(isSketchType('bloom')).toBe(true)
     expect(isSketchType('bloomfltr')).toBe(true)
-    expect(isSketchType('cuckoo')).toBe(false)
+    expect(isSketchType('cuckoo')).toBe(true)
+    expect(isSketchType('cms')).toBe(true)
     expect(supportsTableView('bloom')).toBe(false)
+    expect(supportsTableView('cuckoo')).toBe(false)
+    expect(supportsTableView('cms')).toBe(false)
     expect(supportsFieldEdit('bloom')).toBe(false)
     expect(supportsFieldDelete('bloom')).toBe(false)
+    expect(supportsFieldDelete('cuckoo')).toBe(false)
     expect(KEY_INFO_COMMAND.bloom).toBe('BF.INFO')
     expect(KEY_INFO_COMMAND.bloomfltr).toBe('BF.INFO')
+    expect(KEY_INFO_COMMAND.cuckoo).toBe('CF.INFO')
+    expect(KEY_INFO_COMMAND.cms).toBe('CMS.INFO')
   })
 })

@@ -27,6 +27,16 @@ import {
   toRedisTypeName,
 } from '@/utils/redis/redis-display'
 import { redisKeyWireBase64 } from '@/utils/redis/redis-key'
+import {
+  CMS_DEFAULT_DEPTH,
+  CMS_DEFAULT_WIDTH,
+  CUCKOO_DEFAULT_CAPACITY,
+  isCmsType,
+  isCuckooType,
+  validateCmsDim,
+  validateCmsItems,
+  validateCuckooCapacity,
+} from '@/utils/redis/sketch'
 import { TOPK_DEFAULT_K, TOPK_INCREMENT_MAX, validateTopkItems } from '@/utils/redis/topk'
 import { validateTrieItems } from '@/utils/redis/trie'
 import { normalizeTsRangeBound } from '@/utils/redis/ts-range'
@@ -93,6 +103,13 @@ const initForm = computed(() => ({
   bloomErrorRate: BLOOM_DEFAULT_ERROR_RATE as number | null,
   bloomCapacity: BLOOM_DEFAULT_CAPACITY as number | null,
   bloomExpandable: true,
+  // Cuckoo 新建键：CF.RESERVE 容量
+  cuckooCapacity: CUCKOO_DEFAULT_CAPACITY as number | null,
+  // Cuckoo 写入：CF.INSERTNX
+  cuckooNx: false,
+  // CMS 新建键：CMS.INITBYDIM
+  cmsWidth: CMS_DEFAULT_WIDTH as number | null,
+  cmsDepth: CMS_DEFAULT_DEPTH as number | null,
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
@@ -106,8 +123,10 @@ const timeseriesType = computed(() => form.value.type === 'timeseries')
 const topkType = computed(() => form.value.type === 'topk')
 const trieType = computed(() => form.value.type === 'trie')
 const bloomType = computed(() => isBloomType(form.value.type))
-// TopK 增量、Trie 分数默认 1；ZSet 分数默认 0
-const defaultFieldScore = () => (topkType.value || trieType.value ? 1 : 0)
+const cuckooType = computed(() => isCuckooType(form.value.type))
+const cmsType = computed(() => isCmsType(form.value.type))
+// TopK / CMS 增量、Trie 分数默认 1；ZSet 分数默认 0
+const defaultFieldScore = () => (topkType.value || trieType.value || cmsType.value ? 1 : 0)
 function resetFieldScore() {
   for (const item of form.value.fieldValueList) item.fieldScore = defaultFieldScore()
 }
@@ -123,6 +142,9 @@ const rules = computed(() => ({
   topkK: [{ required: true, message: t('fieldAdd.topkKRequired') }],
   bloomErrorRate: [{ required: true, message: t('fieldAdd.bloomErrorRateInvalid') }],
   bloomCapacity: [{ required: true, message: t('fieldAdd.bloomCapacityInvalid') }],
+  cuckooCapacity: [{ required: true, message: t('fieldAdd.cuckooCapacityInvalid') }],
+  cmsWidth: [{ required: true, message: t('fieldAdd.cmsWidthInvalid') }],
+  cmsDepth: [{ required: true, message: t('fieldAdd.cmsDepthInvalid') }],
   ttl: [
     { required: true, message: t('fieldAdd.ttlRequired') },
     {
@@ -214,6 +236,17 @@ function checkTopkItems(list: { fieldValue: string; fieldScore: number }[]): boo
     meErr(t('fieldAdd.topkIncrementInvalid', { max: TOPK_INCREMENT_MAX }))
   } else if (error) {
     meErr(t(error === 'nul' ? 'fieldAdd.topkNulInvalid' : 'fieldAdd.elementRequired'))
+  }
+  return !error
+}
+function checkCmsItems(list: { fieldValue: string; fieldScore: number }[]): boolean {
+  const error = validateCmsItems(
+    list.map(item => ({ value: item.fieldValue, count: item.fieldScore })),
+  )
+  if (error === 'increment') {
+    meErr(t('fieldAdd.cmsIncrementInvalid'))
+  } else if (error) {
+    meErr(t('fieldAdd.elementRequired'))
   }
   return !error
 }
@@ -375,6 +408,30 @@ function submit() {
         return
       }
     }
+    if (cuckooType.value) {
+      if (form.value.mode === 'key' && validateCuckooCapacity(form.value.cuckooCapacity)) {
+        meErr(t('fieldAdd.cuckooCapacityInvalid'))
+        return
+      }
+      const isNewKey = form.value.mode === 'key'
+      if (isNewKey) fieldValueList = fieldValueList.filter(item => item.fieldValue)
+      else if (!fieldValueList.some(item => item.fieldValue)) {
+        meErr(t('fieldAdd.elementRequired'))
+        return
+      }
+    }
+    if (cmsType.value) {
+      if (form.value.mode === 'key') {
+        const dimError = validateCmsDim(form.value.cmsWidth, form.value.cmsDepth)
+        if (dimError) {
+          meErr(t(dimError === 'width' ? 'fieldAdd.cmsWidthInvalid' : 'fieldAdd.cmsDepthInvalid'))
+          return
+        }
+      }
+      const isNewKey = form.value.mode === 'key'
+      if (isNewKey) fieldValueList = fieldValueList.filter(item => item.fieldValue)
+      if ((!isNewKey || fieldValueList.length) && !checkCmsItems(fieldValueList)) return
+    }
 
     isSaving.value = true
     try {
@@ -413,6 +470,8 @@ const hint = computed(() => {
   if (topkType.value) return t('fieldAdd.topkHint')
   if (trieType.value) return t('fieldAdd.trieHint')
   if (bloomType.value && form.value.mode === 'key') return t('fieldAdd.bloomHint')
+  if (cuckooType.value && form.value.mode === 'key') return t('fieldAdd.cuckooHint')
+  if (cmsType.value) return t('fieldAdd.cmsHint')
   if (form.value.type === 'timeseries') return t('fieldAdd.timeseriesHint')
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
@@ -524,6 +583,11 @@ function handleKeyTypeChange() {
         <el-checkbox v-model="form.trieIncr">{{ t('fieldAdd.trieIncr') }}</el-checkbox>
       </el-form-item>
 
+      <!-- Cuckoo 新增字段：已存在则跳过 -->
+      <el-form-item v-if="form.mode === 'field' && cuckooType">
+        <el-checkbox v-model="form.cuckooNx">{{ t('fieldAdd.cuckooNx') }}</el-checkbox>
+      </el-form-item>
+
       <!-- Bloom / BloomFltr 新建键：错误率、容量均分剩余宽度，可扩展只占自身宽度 -->
       <div class="bloom-reserve" v-if="form.mode === 'key' && bloomType">
         <el-form-item
@@ -557,6 +621,42 @@ function handleKeyTypeChange() {
           <el-checkbox v-model="form.bloomExpandable" class="bloom-expandable">
             {{ t('fieldAdd.bloomExpandable') }}
           </el-checkbox>
+        </el-form-item>
+      </div>
+
+      <!-- Cuckoo 新建键：其余参数用服务端默认值 -->
+      <el-form-item
+        :label="t('fieldAdd.cuckooCapacity')"
+        prop="cuckooCapacity"
+        v-if="form.mode === 'key' && cuckooType">
+        <el-input-number
+          v-model="form.cuckooCapacity"
+          :controls="false"
+          :min="1"
+          :precision="0"
+          align="left"
+          style="width: 100%" />
+      </el-form-item>
+
+      <!-- CMS 新建键：INITBYDIM 的 width / depth -->
+      <div class="bloom-reserve" v-if="form.mode === 'key' && cmsType">
+        <el-form-item class="bloom-reserve-field" :label="t('fieldAdd.cmsWidth')" prop="cmsWidth">
+          <el-input-number
+            v-model="form.cmsWidth"
+            :controls="false"
+            :min="1"
+            :precision="0"
+            align="left"
+            style="width: 100%" />
+        </el-form-item>
+        <el-form-item class="bloom-reserve-field" :label="t('fieldAdd.cmsDepth')" prop="cmsDepth">
+          <el-input-number
+            v-model="form.cmsDepth"
+            :controls="false"
+            :min="1"
+            :precision="0"
+            align="left"
+            style="width: 100%" />
         </el-form-item>
       </div>
 
@@ -655,7 +755,7 @@ function handleKeyTypeChange() {
             :controls="false"
             v-model="item.fieldScore"
             style="margin-right: 10px"
-            v-if="form.type === 'zset' || topkType || trieType"
+            v-if="form.type === 'zset' || topkType || trieType || cmsType"
             :validate-event="false" />
           <!-- Trie：Payload 可选，放在分数后面，与表格列顺序一致 -->
           <el-input

@@ -171,6 +171,7 @@ const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
 const trieType = computed(() => 'trie' === redisValue.value?.type)
 const sketchType = computed(() => isSketchType(redisValue.value?.type))
+const cmsType = computed(() => redisValue.value?.type === 'cms')
 const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
 // 未知类型和 Bloom 没有可复制、美化或改编码的原始内容
 const showValueTools = computed(() => !placeholderType.value && !sketchType.value)
@@ -2052,7 +2053,7 @@ function openSketchInfo() {
   tableInfoRef.value?.open('keyinfo', { command: keyInfoCommand.value })
 }
 function onPopCommand(command: string) {
-  // ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO 等只读扩展；Bloom 主区按钮也走这里
+  // ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO / CF.INFO / CMS.INFO 等只读扩展；sketch 主区按钮也走这里
   if (command === 'KEYINFO') {
     openSketchInfo()
     return
@@ -2125,6 +2126,8 @@ const textLength = computed(() => {
   if (stringType.value) {
     return t('redisValue.textLength') + rv.length
   }
+  // CMS 的 length 是 INFO count，总计数不是元素个数
+  if (cmsType.value) return t('redisValue.cmsTotalCount') + rv.length
   // 键还在就显示总数，含 0。Hash/Set 等删空后键会消失；TopK / TimeSeries / Bloom 可以空着还在
   return t('redisValue.totalCount') + rv.length
 })
@@ -2376,13 +2379,15 @@ onUnmounted(() => {
         <!-- 没有内容视图的类型：只认出类型，详情以后再做 -->
         <el-empty v-if="placeholderType" :description="t('redisValue.noValueView')" />
 
-        <!-- Bloom / BloomFltr：按元素查询；INFO 点开弹框 -->
+        <!-- Bloom / Cuckoo / CMS：按元素查询；INFO 点开弹框 -->
         <SketchDetail
           v-else-if="sketchType"
           :can-edit="canEdit"
           :info-command="keyInfoCommand"
+          :sketch-type="redisValue?.type ?? ''"
           @insert="fieldAdd"
-          @info="openSketchInfo" />
+          @info="openSketchInfo"
+          @changed="refreshKey" />
 
         <!-- json显示；auto 按内容特征推 json/yaml/markdown；识别中用半透明 loading 盖在 Hex 上 -->
         <me-code

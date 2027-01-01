@@ -104,12 +104,27 @@ pub fn is_bloom_value_type(t: &ValueType) -> bool {
     )
 }
 
-/// 没有内容视图的类型：除 TopK / Trie / Bloom / BloomFltr 外的 Bloom 家族，以及 redis-rs 不认识的模块名。
+/// Cuckoo：列不出成员，按元素查是否存在和估算次数。
+pub fn is_cuckoo_value_type(t: &ValueType) -> bool {
+    matches!(t, ValueType::CuckooFilter)
+}
+
+/// CMS：列不出成员，按元素查估算计数。INFO `count` 是总计数。
+pub fn is_cms_value_type(t: &ValueType) -> bool {
+    matches!(t, ValueType::CountMin)
+}
+
+/// 列不出成员、主区走 INFO + 按元素查询的类型。
+pub fn is_sketch_value_type(t: &ValueType) -> bool {
+    is_bloom_value_type(t) || is_cuckoo_value_type(t) || is_cms_value_type(t)
+}
+
+/// 没有内容视图的类型：除 TopK / Trie / Bloom 家族 / CMS 外的模块类型，以及 redis-rs 不认识的模块名。
 /// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
 /// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
 pub fn is_opaque_value_type(t: &ValueType) -> bool {
-    if is_array_type(t) || is_bloom_value_type(t) {
+    if is_array_type(t) || is_sketch_value_type(t) {
         return false;
     }
     match t {
@@ -441,18 +456,19 @@ pub fn parse_trie_sugget(raw: Value, format: &BytesFormat) -> AnyResult<Vec<Redi
     Ok(items)
 }
 
-/// `BF.MEXISTS` 回复：RESP2 为 0/1，RESP3 为布尔或整数。
-pub fn parse_bf_mexists(raw: Value) -> AnyResult<Vec<bool>> {
+/// `BF.MEXISTS` / `CF.MEXISTS` 回复：RESP2 为 0/1，RESP3 为布尔或整数。
+pub fn parse_flag_list(raw: Value) -> AnyResult<Vec<bool>> {
     let arr = match raw {
         Value::Array(arr) => arr,
         other => bail!(AppError::Internal {
-            message: format!("unexpected BF.MEXISTS reply: {:?}", other)
+            message: format!("unexpected flag list reply: {:?}", other)
         }),
     };
-    arr.into_iter().map(redis_flag).collect()
+    arr.into_iter().map(parse_redis_flag).collect()
 }
 
-fn redis_flag(value: Value) -> AnyResult<bool> {
+/// 布尔类回复：RESP2 为 0/1，RESP3 为布尔。`CF.DEL` 也走这里。
+pub fn parse_redis_flag(value: Value) -> AnyResult<bool> {
     match value {
         Value::Boolean(v) => Ok(v),
         Value::Int(v) => Ok(v != 0),
@@ -460,11 +476,41 @@ fn redis_flag(value: Value) -> AnyResult<bool> {
             b"0" => Ok(false),
             b"1" => Ok(true),
             _ => bail!(AppError::Internal {
-                message: format!("unexpected BF.MEXISTS flag: {:?}", bytes)
+                message: format!("unexpected flag: {:?}", bytes)
             }),
         },
         other => bail!(AppError::Internal {
-            message: format!("unexpected BF.MEXISTS flag: {:?}", other)
+            message: format!("unexpected flag: {:?}", other)
+        }),
+    }
+}
+
+/// `CMS.QUERY` 回复：与 items 等长的整数数组。RESP2 / RESP3 实测都是整数。
+pub fn parse_i64_list(raw: Value) -> AnyResult<Vec<i64>> {
+    let arr = match raw {
+        Value::Array(arr) => arr,
+        other => bail!(AppError::Internal {
+            message: format!("unexpected integer list reply: {:?}", other)
+        }),
+    };
+    arr.into_iter().map(parse_redis_i64).collect()
+}
+
+/// 整数回复：`CF.COUNT` 为单个整数；偶发 BulkString 也能收。
+pub fn parse_redis_i64(value: Value) -> AnyResult<i64> {
+    match value {
+        Value::Int(v) => Ok(v),
+        Value::BulkString(bytes) => {
+            let text = std::str::from_utf8(&bytes).unwrap_or("");
+            text.parse::<i64>().map_err(|_| {
+                AppError::Internal {
+                    message: format!("unexpected integer: {:?}", bytes),
+                }
+                .into()
+            })
+        }
+        other => bail!(AppError::Internal {
+            message: format!("unexpected integer: {:?}", other)
         }),
     }
 }
@@ -674,7 +720,12 @@ mod tests {
         assert!(!is_opaque_value_type(&to_key_type("bloomfltr")));
         assert!(is_bloom_value_type(&to_key_type("bloom")));
         assert!(is_bloom_value_type(&ValueType::BloomFilterValKey));
-        assert!(is_opaque_value_type(&to_key_type("cuckoo")));
+        assert!(!is_opaque_value_type(&to_key_type("cuckoo")));
+        assert!(!is_opaque_value_type(&to_key_type("cms")));
+        assert!(is_cuckoo_value_type(&to_key_type("cuckoo")));
+        assert!(is_cms_value_type(&to_key_type("cms")));
+        assert!(is_sketch_value_type(&to_key_type("bloom")));
+        assert!(is_opaque_value_type(&to_key_type("tdigest")));
         assert!(is_opaque_value_type(&ValueType::Unknown(
             "some-module".into()
         )));
@@ -786,22 +837,40 @@ mod tests {
         assert!(parse_trie_sugget(bad, &BytesFormat::UTF8).is_err());
     }
 
-    /// BF.MEXISTS：RESP2 的 0/1 与 RESP3 的布尔都能收。
+    /// BF.MEXISTS / CF.MEXISTS：RESP2 的 0/1 与 RESP3 的布尔都能收。
     #[test]
-    fn bf_mexists_flags() {
+    fn mexists_flags() {
         assert_eq!(
-            parse_bf_mexists(Value::Array(vec![Value::Int(1), Value::Int(0)])).unwrap(),
+            parse_flag_list(Value::Array(vec![Value::Int(1), Value::Int(0)])).unwrap(),
             [true, false]
         );
         assert_eq!(
-            parse_bf_mexists(Value::Array(vec![
+            parse_flag_list(Value::Array(vec![
                 Value::Boolean(true),
                 Value::Boolean(false)
             ]))
             .unwrap(),
             [true, false]
         );
-        assert!(parse_bf_mexists(Value::Int(1)).is_err());
+        assert!(parse_flag_list(Value::Int(1)).is_err());
+        assert!(parse_redis_flag(Value::Int(1)).unwrap());
+        assert!(!parse_redis_flag(Value::Boolean(false)).unwrap());
+    }
+
+    /// CMS.QUERY：RESP2 / RESP3 都是整数数组。
+    #[test]
+    fn cms_query_counts() {
+        assert_eq!(
+            parse_i64_list(Value::Array(vec![
+                Value::Int(3),
+                Value::Int(1),
+                Value::Int(0)
+            ]))
+            .unwrap(),
+            [3, 1, 0]
+        );
+        assert_eq!(parse_redis_i64(Value::Int(2)).unwrap(), 2);
+        assert!(parse_i64_list(Value::Int(1)).is_err());
     }
 
     /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。

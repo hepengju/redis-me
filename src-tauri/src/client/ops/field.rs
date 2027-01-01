@@ -5,7 +5,10 @@ use crate::client::ops::field_scan::{
     vemb_json_or_dash, vgetattr_opt, vsetattr_json_or_clear,
 };
 use crate::model::*;
-use crate::support::convert::{is_array_type, is_bloom_value_type, parse_array_index, to_key_type};
+use crate::support::convert::{
+    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type, parse_array_index,
+    parse_redis_flag, to_key_type,
+};
 use crate::support::error::AppError;
 use crate::support::util::*;
 use anyhow::{Context, bail};
@@ -223,6 +226,30 @@ pub fn field_add0(
                 param.bloom_error_rate,
                 param.bloom_capacity,
                 param.bloom_nonscaling.unwrap_or(false),
+                &fv_list,
+                &val_fmt,
+            )?;
+        }
+        // Cuckoo：新建 CF.RESERVE；写入已有键用 CF.INSERT / CF.INSERTNX NOCREATE
+        t if is_cuckoo_value_type(&t) => {
+            cuckoo_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.cuckoo_capacity,
+                param.cuckoo_nx.unwrap_or(false),
+                &fv_list,
+                &val_fmt,
+            )?;
+        }
+        // CMS：必须先 CMS.INITBYDIM；CMS.INCRBY 不会自动建键
+        t if is_cms_value_type(&t) => {
+            cms_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.cms_width,
+                param.cms_depth,
                 &fv_list,
                 &val_fmt,
             )?;
@@ -614,6 +641,15 @@ pub fn field_del0(mut conn: MutexGuard<impl Commands>, param: RedisFieldDel) -> 
             }
             let _: i64 = redis::cmd("FT.SUGDEL").arg(&key).arg(term).query(&mut conn)?;
         }
+        // Cuckoo：CF.DEL 每次删一份。删除从未加入的元素可能损坏过滤器，界面需确认
+        t if is_cuckoo_value_type(&t) => {
+            let item = parse_bytes(&param.field_value, &val_fmt)?;
+            if item.is_empty() {
+                bail!("cuckoo element is required");
+            }
+            let raw: Value = redis::cmd("CF.DEL").arg(&key).arg(item).query(&mut conn)?;
+            let _: bool = parse_redis_flag(raw)?;
+        }
         _ => {
             handle_other_value_type(&key_type, &key)?;
         }
@@ -813,6 +849,139 @@ fn bloom_insert_cmd(key: &RedisKey, items: &[Vec<u8>]) -> AnyResult<redis::Cmd> 
     Ok(cmd)
 }
 
+/// 写入 Cuckoo。元素走 `field_value`，允许重复加入。
+/// `create` 时先 `CF.RESERVE`，元素可空；写入已有键用 `CF.INSERT` / `CF.INSERTNX … NOCREATE ITEMS`。
+fn cuckoo_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    capacity: Option<u64>,
+    nx: bool,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<()> {
+    let items = bloom_items(fields, val_fmt)?;
+    if !create {
+        if items.is_empty() {
+            bail!("cuckoo element is required");
+        }
+        let _: Value = cuckoo_insert_cmd(key, &items, nx, true)?.query(conn)?;
+        return Ok(());
+    }
+    let capacity = capacity
+        .filter(|c| *c > 0)
+        .context("cuckoo capacity must be positive")?;
+    let insert = if items.is_empty() {
+        None
+    } else {
+        Some(cuckoo_insert_cmd(key, &items, nx, false)?)
+    };
+    let _: () = redis::cmd("CF.RESERVE")
+        .arg(key)
+        .arg(capacity)
+        .query(conn)?;
+    if let Some(insert) = insert
+        && let Err(e) = insert.query::<Value>(conn)
+    {
+        let _: redis::RedisResult<()> = conn.del(key);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// `CF.INSERT` / `CF.INSERTNX`。写入已有键带 `NOCREATE`，避免键过期后被悄悄重建。
+fn cuckoo_insert_cmd(
+    key: &RedisKey,
+    items: &[Vec<u8>],
+    nx: bool,
+    nocreate: bool,
+) -> AnyResult<redis::Cmd> {
+    if items.is_empty() {
+        bail!("cuckoo element is required");
+    }
+    let mut cmd = redis::cmd(if nx { "CF.INSERTNX" } else { "CF.INSERT" });
+    cmd.arg(key);
+    if nocreate {
+        cmd.arg("NOCREATE");
+    }
+    cmd.arg("ITEMS");
+    for item in items {
+        cmd.arg(item);
+    }
+    Ok(cmd)
+}
+
+/// 写入 CMS。`field_score` 是本次增量，须为正整数。
+/// `create` 时先 `CMS.INITBYDIM`，元素可空；`CMS.INCRBY` 不会自动建键。
+fn cms_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    width: Option<u64>,
+    depth: Option<u64>,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<()> {
+    if !create {
+        let _: Value = cms_incr_cmd(key, fields, val_fmt)?.query(conn)?;
+        return Ok(());
+    }
+    let width = width
+        .filter(|w| *w > 0)
+        .context("cms width must be positive")?;
+    let depth = depth
+        .filter(|d| *d > 0)
+        .context("cms depth must be positive")?;
+    let incr = if fields.iter().any(|f| !f.field_value.is_empty()) {
+        Some(cms_incr_cmd(key, fields, val_fmt)?)
+    } else {
+        None
+    };
+    let _: () = redis::cmd("CMS.INITBYDIM")
+        .arg(key)
+        .arg(width)
+        .arg(depth)
+        .query(conn)?;
+    if let Some(incr) = incr
+        && let Err(e) = incr.query::<Value>(conn)
+    {
+        let _: redis::RedisResult<()> = conn.del(key);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// `CMS.INCRBY key item increment [item increment ...]`。跳过空行。
+fn cms_incr_cmd(
+    key: &RedisKey,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<redis::Cmd> {
+    let mut cmd = redis::cmd("CMS.INCRBY");
+    cmd.arg(key);
+    let mut n = 0usize;
+    for f in fields {
+        if f.field_value.is_empty() {
+            continue;
+        }
+        let bytes = parse_bytes(&f.field_value, val_fmt)?;
+        if bytes.is_empty() {
+            continue;
+        }
+        let incr = f.field_score;
+        if incr.fract() != 0.0 || incr < 1.0 || incr > i64::MAX as f64 {
+            bail!("cms increment must be a positive integer");
+        }
+        cmd.arg(bytes);
+        cmd.arg(incr as i64);
+        n += 1;
+    }
+    if n == 0 {
+        bail!("cms element is required");
+    }
+    Ok(cmd)
+}
+
 /// 写入 TopK，`field_score` 是本次增量。
 /// `create` 时先执行 `TOPK.RESERVE key k`，空元素跳过，全空得到空 TopK；
 /// 否则写入已有键，键不存在由服务端报错。
@@ -986,6 +1155,63 @@ mod bloom_tests {
         ];
         let items = bloom_items(&fields, &BytesFormat::UTF8).unwrap();
         assert_eq!(items, [b"a\0b".to_vec()]);
+    }
+}
+
+#[cfg(test)]
+mod cuckoo_cms_tests {
+    use super::*;
+
+    fn cmd_args(cmd: &redis::Cmd) -> Vec<String> {
+        cmd.args_iter()
+            .map(|arg| match arg {
+                redis::Arg::Simple(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+                _ => unreachable!("command args are plain bytes"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cuckoo_insert_nocreate_and_nx() {
+        let key: RedisKey = "k".to_string().into();
+        let items = [b"alice".to_vec()];
+        assert_eq!(
+            cmd_args(&cuckoo_insert_cmd(&key, &items, false, true).unwrap()),
+            ["CF.INSERT", "k", "NOCREATE", "ITEMS", "alice"]
+        );
+        assert_eq!(
+            cmd_args(&cuckoo_insert_cmd(&key, &items, true, true).unwrap()),
+            ["CF.INSERTNX", "k", "NOCREATE", "ITEMS", "alice"]
+        );
+        assert_eq!(
+            cmd_args(&cuckoo_insert_cmd(&key, &items, false, false).unwrap()),
+            ["CF.INSERT", "k", "ITEMS", "alice"]
+        );
+        assert!(cuckoo_insert_cmd(&key, &[], false, true).is_err());
+    }
+
+    #[test]
+    fn cms_incrby_requires_positive_integer() {
+        let key: RedisKey = "k".to_string().into();
+        let fields = [RedisFieldValue {
+            field_key: String::new(),
+            field_value: "alice".into(),
+            field_score: 3.0,
+            field_ttl: -1,
+            field_attrs: String::new(),
+        }];
+        assert_eq!(
+            cmd_args(&cms_incr_cmd(&key, &fields, &BytesFormat::UTF8).unwrap()),
+            ["CMS.INCRBY", "k", "alice", "3"]
+        );
+        let bad = [RedisFieldValue {
+            field_key: String::new(),
+            field_value: "alice".into(),
+            field_score: 0.0,
+            field_ttl: -1,
+            field_attrs: String::new(),
+        }];
+        assert!(cms_incr_cmd(&key, &bad, &BytesFormat::UTF8).is_err());
     }
 }
 

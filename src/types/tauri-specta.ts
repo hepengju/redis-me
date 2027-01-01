@@ -721,6 +721,14 @@ export type RedisFieldAdd_Deserialize = {
 	bloomCapacity?: number | null,
 	/**  Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容 */
 	bloomNonscaling?: boolean | null,
+	/**  Cuckoo 新建键：`CF.RESERVE` 容量，须为正整数 */
+	cuckooCapacity?: number | null,
+	/**  Cuckoo 写入：true 时用 `CF.INSERTNX`，已存在的元素跳过 */
+	cuckooNx?: boolean | null,
+	/**  CMS 新建键：`CMS.INITBYDIM` 的 width，须为正整数 */
+	cmsWidth?: number | null,
+	/**  CMS 新建键：`CMS.INITBYDIM` 的 depth，须为正整数 */
+	cmsDepth?: number | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -753,6 +761,14 @@ export type RedisFieldAdd_Serialize = {
 	bloomCapacity: number | null,
 	/**  Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容 */
 	bloomNonscaling: boolean | null,
+	/**  Cuckoo 新建键：`CF.RESERVE` 容量，须为正整数 */
+	cuckooCapacity: number | null,
+	/**  Cuckoo 写入：true 时用 `CF.INSERTNX`，已存在的元素跳过 */
+	cuckooNx: boolean | null,
+	/**  CMS 新建键：`CMS.INITBYDIM` 的 width，须为正整数 */
+	cmsWidth: number | null,
+	/**  CMS 新建键：`CMS.INITBYDIM` 的 depth，须为正整数 */
+	cmsDepth: number | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -832,18 +848,18 @@ export type RedisFieldQueryItem = RedisFieldQueryItem_Serialize | RedisFieldQuer
 export type RedisFieldQueryItem_Deserialize = {
 	/**  元素 wire，与入参 items 对应 */
 	value: string,
-	/**  Bloom：可能存在 / 不存在 */
+	/**  Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0 */
 	exists: boolean,
-	/**  估算计数；当前类型没有计数时为 None */
+	/**  估算计数；Bloom 没有计数时为 None */
 	count?: number | null,
 };
 
 export type RedisFieldQueryItem_Serialize = {
 	/**  元素 wire，与入参 items 对应 */
 	value: string,
-	/**  Bloom：可能存在 / 不存在 */
+	/**  Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0 */
 	exists: boolean,
-	/**  估算计数；当前类型没有计数时为 None */
+	/**  估算计数；Bloom 没有计数时为 None */
 	count: number | null,
 };
 

@@ -1,6 +1,9 @@
 use crate::client::ops::field_scan::handle_other_value_type;
 use crate::model::*;
-use crate::support::convert::{is_array_type, is_bloom_value_type, ui_xinfo_consumer, ui_xinfo_group};
+use crate::support::convert::{
+    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type, ui_xinfo_consumer,
+    ui_xinfo_group,
+};
 use crate::support::error::AppError;
 use crate::support::util::*;
 use anyhow::bail;
@@ -50,6 +53,8 @@ fn key_info_cmd(key_type: &ValueType) -> Option<&'static str> {
         ValueType::TimeSeries => Some("TS.INFO"),
         ValueType::TopK => Some("TOPK.INFO"),
         t if is_bloom_value_type(t) => Some("BF.INFO"),
+        t if is_cuckoo_value_type(t) => Some("CF.INFO"),
+        t if is_cms_value_type(t) => Some("CMS.INFO"),
         _ => None,
     }
 }
@@ -503,6 +508,8 @@ mod ts_info_parse_tests {
             ("topk", "TOPK.INFO"),
             ("bloom", "BF.INFO"),
             ("bloomfltr", "BF.INFO"),
+            ("cuckoo", "CF.INFO"),
+            ("cms", "CMS.INFO"),
         ] {
             assert_eq!(key_info_cmd(&to_key_type(t)), Some(cmd));
         }

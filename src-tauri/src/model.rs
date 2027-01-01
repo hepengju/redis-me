@@ -746,20 +746,25 @@ api_model!(RedisFieldAdd {
     value: String, // 字段类型为String时的值
 
     list_push_method: String, // lpush, rpush
+
     /// Array 写入方式：arset（指定索引）/ arinsert（游标插入）
     array_write_method: String,
+
     /// Vector Set：前端已解析的浮点分量（勿传多格式文本；空=非 vectorset）
     #[serde(default)]
     vector: Vec<f64>,
     /// Vector Set：attrs JSON 文本；空=不设 SETATTR（新建不带属性）
     #[serde(default)]
     attrs: String,
+
     /// TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传
     #[serde(default)]
     topk_k: Option<u64>,
+
     /// Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖
     #[serde(default)]
     trie_incr: Option<bool>,
+
     /// Bloom / BloomFltr 新建键：`BF.RESERVE` 错误率，须在 (0, 1)
     #[serde(default)]
     bloom_error_rate: Option<f64>,
@@ -769,7 +774,23 @@ api_model!(RedisFieldAdd {
     /// Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容
     #[serde(default)]
     bloom_nonscaling: Option<bool>,
+
+    /// Cuckoo 新建键：`CF.RESERVE` 容量，须为正整数
+    #[serde(default)]
+    cuckoo_capacity: Option<u64>,
+    /// Cuckoo 写入：true 时用 `CF.INSERTNX`，已存在的元素跳过
+    #[serde(default)]
+    cuckoo_nx: Option<bool>,
+
+    /// CMS 新建键：`CMS.INITBYDIM` 的 width，须为正整数
+    #[serde(default)]
+    cms_width: Option<u64>,
+    /// CMS 新建键：`CMS.INITBYDIM` 的 depth，须为正整数
+    #[serde(default)]
+    cms_depth: Option<u64>,
+
     field_value_list: Vec<RedisFieldValue>,
+
     stream_id: String, // stream
 
     /// 仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名
@@ -802,7 +823,7 @@ api_model!(RedisKeyInfoItem {
     value: String,
 });
 
-// 按元素查询（Bloom 先接 BF.MEXISTS；后续 Cuckoo / CMS 复用）
+// 按元素查询（Bloom BF.MEXISTS；Cuckoo CF.MEXISTS + CF.COUNT；CMS CMS.QUERY）
 api_model!(RedisFieldQuery {
     key: RedisKey,
     /// 元素 wire，与 fieldScan 行 value 一致
@@ -814,9 +835,9 @@ api_model!(RedisFieldQuery {
 api_model!(RedisFieldQueryItem {
     /// 元素 wire，与入参 items 对应
     value: String,
-    /// Bloom：可能存在 / 不存在
+    /// Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0
     exists: bool,
-    /// 估算计数；当前类型没有计数时为 None
+    /// 估算计数；Bloom 没有计数时为 None
     count: Option<i64>,
 });
 
@@ -949,7 +970,7 @@ api_model!(RedisFieldAsCommand {
 api_model!(RedisFieldValue {
     field_key: String,
     field_value: String,
-    field_score: f64, // ZSet 分数；TopK 为本次增量（1～100000）
+    field_score: f64, // ZSet 分数；TopK / CMS 为本次增量
     field_ttl: i64,   // 字段 TTL（秒），仅 Redis >= 7.4 或 Valkey >= 9.0
     /// VectorSet：VGETATTR 返回的属性 JSON；无属性或其他类型为空串
     #[serde(default)]

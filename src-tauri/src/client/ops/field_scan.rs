@@ -1002,8 +1002,8 @@ fn field_scan_0_get(
             cc.finished = true;
             Some(serde_json::to_value(items)?)
         }
-        // Bloom 列不出成员；其余无内容视图的类型也回空数组。Bloom 长度稍后取 BF.INFO
-        _ if is_bloom_value_type(&key_type) || is_opaque_value_type(&key_type) => {
+        // Bloom / Cuckoo / CMS 列不出成员；其余无内容视图的类型也回空数组。长度稍后取 INFO
+        _ if is_sketch_value_type(&key_type) || is_opaque_value_type(&key_type) => {
             cc.finished = true;
             Some(serde_json::json!([]))
         }
@@ -1139,6 +1139,17 @@ fn resolve_field_scan_length(
                 let raw: Value = redis::cmd("BF.INFO").arg(key).query(conn)?;
                 info_u64_field(&raw, "Number of items inserted").unwrap_or(field_byte_len as u64)
                     as usize
+            }
+            // Cuckoo：INFO 已插入条数（含重复加入）
+            t if is_cuckoo_value_type(t) => {
+                let raw: Value = redis::cmd("CF.INFO").arg(key).query(conn)?;
+                info_u64_field(&raw, "Number of items inserted").unwrap_or(field_byte_len as u64)
+                    as usize
+            }
+            // CMS：INFO count 是总计数，不是元素个数
+            t if is_cms_value_type(t) => {
+                let raw: Value = redis::cmd("CMS.INFO").arg(key).query(conn)?;
+                info_u64_field(&raw, "count").unwrap_or(field_byte_len as u64) as usize
             }
             _ => field_byte_len,
         }

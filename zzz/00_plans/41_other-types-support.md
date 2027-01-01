@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 起未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 起未开始  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -207,10 +207,13 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 写入：`BF.INSERT … NOCREATE ITEMS`。新建键：`BF.RESERVE`，错误率、容量、是否可扩展同一行；元素可留空。
 - BloomFltr 共用实现。新建入口里 Redis 给 Bloom、Valkey 给 BloomFltr。Valkey 环境待手测。
 
-### 41.5 Cuckoo / CMS
+### 41.5 Cuckoo / CMS（已完成）
 
-- Cuckoo：INFO + 查是否存在和估算次数（`CF.MEXISTS` + `CF.COUNT`）。写入 `CF.INSERT … NOCREATE ITEMS`，可选 `CF.INSERTNX`；`CF.DEL` 需确认。新建用 `CF.RESERVE`，表单填容量。
-- CMS：INFO + 查估算计数（`CMS.QUERY`）。写入 `CMS.INCRBY`，界面只收正整数。长度是总计数，底栏 `textLength` 的「总数」文案要区分。新建用 `CMS.INITBYDIM`，表单填 width、depth。
+- 复用 Bloom 的 `SketchDetail`：未查询时空态，查询后列出本次记录。Cuckoo 列是否存在和估算次数；CMS 只列估算计数。INFO 点开现有键信息弹框。
+- 查询 IPC `field_query`：Cuckoo 走 `CF.MEXISTS` + 逐项 `CF.COUNT`；CMS 走 `CMS.QUERY`。RESP2 / RESP3 在 Redis 8.10 上实测过。
+- 长度：Cuckoo 取 `CF.INFO` 的 `Number of items inserted`；CMS 取 `CMS.INFO` 的 `count`（总计数），底栏文案用「总计数」。
+- 写入：Cuckoo 用 `CF.INSERT … NOCREATE ITEMS`，可选 `CF.INSERTNX`；`CF.DEL` 需确认，未命中的查询记录不提供删除。CMS 用 `CMS.INCRBY`，界面只收正整数。
+- 新建：Cuckoo `CF.RESERVE` 填容量（默认 1024）；CMS `CMS.INITBYDIM` 填 width / depth（默认 2000 / 5）。元素可留空。Valkey 连接不显示入口。
 
 ### 41.6 TDigest
 
