@@ -158,6 +158,8 @@ const canEdit = computed(() => !share.readonly)
 // #region 核心状态与键类型
 // 基础
 const redisValue = ref<FieldScanViewState | null>(null)
+// 与当前 redisValue 对应的键。换键时 share.redisKey 会先变，扫描完成前详情仍按这把旧键查询
+const valueRedisKey = ref<RedisKey_Deserialize | null>(null)
 const cursor = ref<ScanCursor | null>(null) // list/hash/set/zset/stream 分页游标
 let cursorScanKey = '' // 游标产生时的扫描条件快照（方向/区间/MATCH）；续扫不匹配则降级整键重扫
 const loading = ref(false)
@@ -330,6 +332,7 @@ function applyDefaultViewType(type?: string) {
 
 function commitFieldScanReplace(data: FieldScanResult, resetView: boolean) {
   redisValue.value = toViewState(data)
+  valueRedisKey.value = share.redisKey ? { ...share.redisKey } : null
   if (resetView) applyDefaultViewType(data.type) // 换键时同步校正，避免先闪 JSON
 }
 
@@ -1280,6 +1283,7 @@ async function refreshKey(
 function clearValueAfterKeyGone() {
   // 键已删除/过期，清空详情
   redisValue.value = null
+  valueRedisKey.value = null
   cursor.value = null
   showMore.value = false
   expireAtMs.value = null
@@ -1804,6 +1808,7 @@ async function showLocation() {
 // 删除 / 重命名 / 复制
 function deleteKey(_payload?: RedisKey_Deserialize) {
   redisValue.value = null
+  valueRedisKey.value = null
   expireAtMs.value = null
 }
 function delKey() {
@@ -2377,6 +2382,7 @@ onUnmounted(() => {
           :can-edit="canEdit"
           :info-command="keyInfoCommand"
           :observations="redisValue?.length ?? 0"
+          :redis-key="valueRedisKey"
           @insert="fieldAdd"
           @info="openSketchInfo"
           @changed="refreshKey" />

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { MeColumn } from '@/components/me-table/column'
 import { shareProvideKey } from '@/types/me-interface'
+import type { RedisKey_Deserialize } from '@/types/tauri-specta'
 import { meCommands, meConfirm, meErr, meOk } from '@/utils/app/util'
 import { formatTdigestDisplay, parseTdigestQuery } from '@/utils/redis/sketch'
 
@@ -12,7 +13,12 @@ type QueryKind = 'quantile' | 'cdf'
 type QueryRow = { kind: QueryKind; input: string; result: string }
 type SummaryItem = { key: string; label: string; value: string }
 
-const props = defineProps<{ canEdit: boolean; infoCommand: string; observations: number }>()
+const props = defineProps<{
+  canEdit: boolean
+  infoCommand: string
+  observations: number
+  redisKey: RedisKey_Deserialize | null // 已加载值对应的键；换键完成前不要改用 share.redisKey
+}>()
 const emit = defineEmits<{ insert: []; info: []; changed: [] }>()
 
 const { t } = useI18n()
@@ -80,7 +86,7 @@ const historyColumns = computed<MeColumn<QueryRow>[]>(() => [
 
 async function loadSummary() {
   const conn = share.conn
-  const rk = share.redisKey
+  const rk = props.redisKey
   if (!conn || !rk) return
   const seq = viewSeq
   loading.value = true
@@ -110,7 +116,7 @@ async function runQuery() {
     return
   }
   const conn = share.conn
-  const rk = share.redisKey
+  const rk = props.redisKey
   if (!conn || !rk) return
   const seq = viewSeq
   querying.value = true
@@ -138,7 +144,7 @@ function confirmReset() {
 
 async function resetDigest() {
   const conn = share.conn
-  const rk = share.redisKey
+  const rk = props.redisKey
   if (!conn || !rk) return
   await meCommands.fieldDel(conn.id, {
     key: rk,
@@ -153,7 +159,7 @@ async function resetDigest() {
 }
 
 watch(
-  () => [share.conn?.id, share.redisKey?.key, share.redisKey?.bytes, props.observations] as const,
+  () => [share.conn?.id, props.redisKey?.key, props.redisKey?.bytes, props.observations] as const,
   () => {
     viewSeq++
     queryText.value = ''
@@ -162,7 +168,8 @@ watch(
     querying.value = false
     void loadSummary()
   },
-  { immediate: true },
+  // 等父级按新类型卸掉本页后再查，避免换到非 TDigest 键时仍发出 fieldQuery
+  { immediate: true, flush: 'post' },
 )
 </script>
 
