@@ -14,7 +14,7 @@ use redis::{
     Commands, ExpireOption, FromRedisValue, IntegerReplyOrNoOp, JsonCommands, Value, ValueType,
 };
 
-/// 往已有键追加字段。不存在的键会按类型创建；TopK 写入已有键时不会自动创建。
+/// 往已有键追加字段。不存在的键会按类型创建；TopK 写入已有键时不会自动创建。Trie 的 FT.SUGADD 会自动建键。
 pub fn field_add0(
     mut conn: MutexGuard<impl Commands>,
     param: RedisFieldAdd,
@@ -199,6 +199,17 @@ pub fn field_add0(
                 &key,
                 mode == "key",
                 param.topk_k,
+                &fv_list,
+                &val_fmt,
+            )?;
+        }
+        // Trie：FT.SUGADD；新建键至少一条，失败则清掉刚建的键
+        ValueType::Trie => {
+            trie_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.trie_incr.unwrap_or(false),
                 &fv_list,
                 &val_fmt,
             )?;
@@ -582,6 +593,14 @@ pub fn field_del0(mut conn: MutexGuard<impl Commands>, param: RedisFieldDel) -> 
                 .arg(ts)
                 .query(&mut conn)?;
         }
+        // Trie：FT.SUGDEL；删掉最后一条后键也会消失
+        ValueType::Trie => {
+            let term = parse_bytes(&param.field_value, &val_fmt)?;
+            if term.is_empty() {
+                bail!("trie term is required");
+            }
+            let _: i64 = redis::cmd("FT.SUGDEL").arg(&key).arg(term).query(&mut conn)?;
+        }
         _ => {
             handle_other_value_type(&key_type, &key)?;
         }
@@ -632,6 +651,72 @@ pub fn ar_last_items0(
         });
     }
     Ok(items)
+}
+
+/// 写入 Trie。`field_value` 是词条，`field_score` 是分数，`field_key` 是可选 payload。
+/// 新建键至少一条；任一条失败则删掉刚建的键。
+fn trie_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    incr: bool,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<()> {
+    let cmds = trie_add_cmds(key, fields, val_fmt, incr)?;
+    if create && cmds.is_empty() {
+        bail!("trie term is required");
+    }
+    for cmd in &cmds {
+        if let Err(e) = cmd.query::<i64>(conn) {
+            if create {
+                let _: redis::RedisResult<()> = conn.del(key);
+            }
+            return Err(e.into());
+        }
+    }
+    Ok(())
+}
+
+/// 先整批校验再组装 `FT.SUGADD`。空词条、0 字节、非有限分数直接拒绝。
+/// 空词条的 `FT.SUGADD` 会建出空键且返回 0，所以这里拦住。
+fn trie_add_cmds(
+    key: &RedisKey,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+    incr: bool,
+) -> AnyResult<Vec<redis::Cmd>> {
+    if fields.is_empty() {
+        bail!("trie term is required");
+    }
+    let mut cmds = Vec::with_capacity(fields.len());
+    for f in fields {
+        let term = parse_bytes(&f.field_value, val_fmt)?;
+        if term.is_empty() {
+            bail!("trie term is required");
+        }
+        if term.contains(&0) {
+            bail!("trie term cannot contain NUL byte");
+        }
+        if !f.field_score.is_finite() {
+            bail!("trie score must be a finite number");
+        }
+        let payload = if f.field_key.is_empty() {
+            Vec::new()
+        } else {
+            parse_bytes(&f.field_key, val_fmt)?
+        };
+        let mut cmd = redis::cmd("FT.SUGADD");
+        cmd.arg(key).arg(term).arg(f.field_score);
+        if incr {
+            cmd.arg("INCR");
+        }
+        if !payload.is_empty() {
+            cmd.arg("PAYLOAD").arg(payload);
+        }
+        cmds.push(cmd);
+    }
+    Ok(cmds)
 }
 
 /// `TOPK.INCRBY` 单项增量上限
@@ -710,6 +795,60 @@ fn topk_add_cmd(
         }
     }
     Ok(cmd)
+}
+
+#[cfg(test)]
+mod trie_tests {
+    use super::*;
+
+    fn build(list: &[(&str, &str, f64)], incr: bool) -> AnyResult<Vec<Vec<String>>> {
+        let key: RedisKey = "k".to_string().into();
+        let fields: Vec<RedisFieldValue> = list
+            .iter()
+            .map(|(term, payload, score)| RedisFieldValue {
+                field_key: (*payload).into(),
+                field_value: (*term).into(),
+                field_score: *score,
+                field_ttl: -1,
+                field_attrs: String::new(),
+            })
+            .collect();
+        let cmds = trie_add_cmds(&key, &fields, &BytesFormat::UTF8, incr)?;
+        Ok(cmds
+            .iter()
+            .map(|cmd| {
+                cmd.args_iter()
+                    .map(|arg| match arg {
+                        redis::Arg::Simple(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+                        _ => unreachable!("command args are plain bytes"),
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+
+    #[test]
+    fn builds_sugadd_with_optional_incr_and_payload() {
+        assert_eq!(
+            build(&[("alice", "", 1.0)], false).unwrap(),
+            [vec!["FT.SUGADD", "k", "alice", "1.0"]]
+        );
+        assert_eq!(
+            build(&[("bob", "user-bob", 0.8)], true).unwrap(),
+            [vec![
+                "FT.SUGADD", "k", "bob", "0.8", "INCR", "PAYLOAD", "user-bob"
+            ]]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_batch() {
+        assert!(build(&[], false).is_err());
+        assert!(build(&[("", "", 1.0)], false).is_err());
+        assert!(build(&[("a\0b", "", 1.0)], false).is_err());
+        assert!(build(&[("a", "", f64::NAN)], false).is_err());
+        assert!(build(&[("a", "", f64::INFINITY)], false).is_err());
+    }
 }
 
 #[cfg(test)]

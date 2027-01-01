@@ -20,6 +20,7 @@ export type ValueTableRow = Record<string, unknown> & {
   id?: string
   score?: number
   count?: number // TopK 估算计数
+  payload?: string // Trie payload wire；无则为空串
   ttl?: number
   /** 扫描/刷新时钉死的字段过期时刻，避免 hover 用 now+剩余秒往后漂 */
   expireAtMs?: number | null
@@ -252,7 +253,8 @@ export function supportsTableView(type: string | undefined) {
     type === 'array' ||
     type === 'vectorset' ||
     type === 'timeseries' ||
-    type === 'topk'
+    type === 'topk' ||
+    type === 'trie'
   )
 }
 
@@ -267,9 +269,9 @@ export function supportsFieldRowRefresh(type: string | undefined) {
   )
 }
 
-// 行可编辑（Stream / TopK 只能查看）
+// 行可编辑（Stream / TopK / Trie 只能查看；Trie 读不回原始分数，不能预填）
 export function supportsFieldEdit(type: string | undefined) {
-  return type !== 'stream' && type !== 'topk'
+  return type !== 'stream' && type !== 'topk' && type !== 'trie'
 }
 
 // 行可删除（TopK 没有按元素删除的命令）

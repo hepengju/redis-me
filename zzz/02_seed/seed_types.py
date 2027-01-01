@@ -550,9 +550,14 @@ def seed_trie(redis: RedisCli) -> list[str]:
 
     key = k("type", "trie")
     rewrite(redis, key)
+    # 超过 FT.SUGGET 默认 5 条，并带 payload，方便看截断和表格列
     redis.call("FT.SUGADD", key, "alice", "1")
-    redis.call("FT.SUGADD", key, "bob", "0.8")
+    redis.call("FT.SUGADD", key, "bob", "0.8", "PAYLOAD", "user-bob")
     redis.call("FT.SUGADD", key, "张三", "0.5")
+    redis.call("FT.SUGADD", key, "alina", "2", "PAYLOAD", "user-alina")
+    redis.call("FT.SUGADD", key, "alpha", "1.5")
+    redis.call("FT.SUGADD", key, "alex", "1.2")
+    redis.call("FT.SUGADD", key, "alan", "0.9")
     log(f"FT.SUGADD {key}")
     return [key]
 

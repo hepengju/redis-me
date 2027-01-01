@@ -148,18 +148,16 @@ describe('meType / meKeyShort', () => {
     expect(meKeyShort('bloomfltr')).toBe('F')
     expect(meKeyShort('some-module')).toBe('?')
     expect(KEY_TYPE_ADD_LIST.map(item => item.value)).not.toContain('Bloom')
-    expect(KEY_TYPE_ADD_LIST.map(item => item.value)).not.toContain('Trie')
     expect(hasValueView('hash')).toBe(true)
     expect(hasValueView('bloom')).toBe(false)
     expect(hasValueView('MBbloomCF')).toBe(false)
-    expect(hasValueView('trietype0')).toBe(false)
     expect(hasValueView('some-module')).toBe(false)
   })
 
   it('TopK 可查看、可新建，不可复制为命令', () => {
     expect(hasValueView('topk')).toBe(true)
     expect(hasValueView('TopK-TYPE')).toBe(true)
-    expect(keyTypeAddList(false)).toHaveLength(11)
+    expect(keyTypeAddList(false)).toHaveLength(12)
     expect(keyTypeAddList(false).map(item => item.value)).toContain('TopK')
     expect(keyTypeAddList(true)).toHaveLength(10)
     expect(keyTypeAddList(true).map(item => item.value)).not.toContain('TopK')
@@ -169,6 +167,15 @@ describe('meType / meKeyShort', () => {
     expect(supportsCopyAsCommand('bloom')).toBe(false)
     expect(supportsCopyAsCommand('some-module')).toBe(false)
     expect(supportsCopyAsCommand('')).toBe(false)
+  })
+
+  it('Trie 可查看、可新建，不可复制为命令', () => {
+    expect(hasValueView('trie')).toBe(true)
+    expect(hasValueView('trietype0')).toBe(true)
+    expect(KEY_TYPE_ADD_LIST.map(item => item.value)).toContain('Trie')
+    expect(keyTypeAddList(true).map(item => item.value)).not.toContain('Trie')
+    expect(supportsCopyAsCommand('trie')).toBe(false)
+    expect(supportsCopyAsCommand('trietype0')).toBe(false)
   })
 
   it('颜色与空值默认', () => {

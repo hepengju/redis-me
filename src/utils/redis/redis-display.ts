@@ -58,7 +58,16 @@ const KEY_TYPES: {
     redisOnly: true,
   },
   { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'info' },
-  { short: 'R', label: 'Trie', ipc: 'trie', raw: 'trietype0', color: 'info' },
+  {
+    short: 'R',
+    label: 'Trie',
+    ipc: 'trie',
+    raw: 'trietype0',
+    color: 'info',
+    view: true,
+    noCommand: true,
+    redisOnly: true,
+  },
   { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'info' },
 ]
 

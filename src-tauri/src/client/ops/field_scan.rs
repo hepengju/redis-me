@@ -820,6 +820,32 @@ fn field_scan_timeseries_page(
     Ok(items)
 }
 
+/// Trie 前缀查询。前缀按明文发送，空前缀列出得分最高的 MAX 条。
+fn field_scan_trie(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    param: &FieldScanParam,
+    bytes_format: &BytesFormat,
+) -> AnyResult<Vec<RedisTrieItem>> {
+    let meta = param.meta.as_ref();
+    let prefix = meta
+        .and_then(|m| m.trie_prefix.as_deref())
+        .unwrap_or("");
+    let fuzzy = meta.and_then(|m| m.trie_fuzzy).unwrap_or(false);
+    let max = meta
+        .and_then(|m| m.trie_max)
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| field_scan_batch_count(param.count));
+    let mut cmd = redis::cmd("FT.SUGGET");
+    cmd.arg(key).arg(prefix);
+    if fuzzy {
+        cmd.arg("FUZZY");
+    }
+    cmd.arg("WITHSCORES").arg("WITHPAYLOADS").arg("MAX").arg(max);
+    let raw: Value = cmd.query(conn)?;
+    parse_trie_sugget(raw, bytes_format)
+}
+
 /// 按键类型取一页字段。Hash/Set/ZSet 的 SCAN 命令留给下一步；List、Array、VectorSet、TimeSeries 在这里翻页。
 fn field_scan_0_get(
     mut conn: &mut MutexGuard<impl Commands>,
@@ -969,7 +995,14 @@ fn field_scan_0_get(
             cc.finished = true;
             Some(serde_json::to_value(items)?)
         }
-        // 没有内容视图的类型（其余 Bloom 家族、Trie、未知模块名）：空值，避免 KeyTypeUnknown
+        // Trie：FT.SUGGET 按前缀取前 MAX 条，没有游标；长度稍后用 FT.SUGLEN
+        ValueType::Trie => {
+            let items = field_scan_trie(conn, key, param, bytes_format)?;
+            length = items.len();
+            cc.finished = true;
+            Some(serde_json::to_value(items)?)
+        }
+        // 没有内容视图的类型（其余 Bloom 家族、未知模块名）：空值，避免 KeyTypeUnknown
         _ if is_opaque_value_type(&key_type) => {
             cc.finished = true;
             Some(serde_json::json!([]))
@@ -1094,6 +1127,8 @@ fn resolve_field_scan_length(
             ValueType::ZSet => conn.zcard(key)?,
             ValueType::Stream => redis::cmd("XLEN").arg(key).query(conn)?,
             ValueType::VectorSet => conn.vcard(key)?,
+            // Trie：词典总词条数，不是当前前缀命中数
+            ValueType::Trie => redis::cmd("FT.SUGLEN").arg(key).query(conn)?,
             // TimeSeries：TS.INFO totalSamples；失败则回落 field_byte_len（通常为 0）
             ValueType::TimeSeries => {
                 let raw: Value = redis::cmd("TS.INFO").arg(key).query(conn)?;
@@ -1226,6 +1261,9 @@ mod zset_score_range_tests {
                 ts_min_value: None,
                 ts_max_value: None,
                 ts_desc: None,
+                trie_prefix: None,
+                trie_fuzzy: None,
+                trie_max: None,
             }),
             bytes_format: None,
             include_meta: None,
@@ -1323,6 +1361,9 @@ mod list_scan_range_tests {
                 ts_min_value: None,
                 ts_max_value: None,
                 ts_desc: None,
+                trie_prefix: None,
+                trie_fuzzy: None,
+                trie_max: None,
             }),
             bytes_format: None,
             include_meta: None,

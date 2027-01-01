@@ -151,6 +151,8 @@ const vectorsetType = computed(() => form.value.type === 'vectorset')
 const timeseriesType = computed(() => form.value.type === 'timeseries')
 // TopK 只读查看：fieldScore 借用为估算计数
 const topkType = computed(() => form.value.type === 'topk')
+// Trie 只读查看：fieldScore 是本次查询分数，fieldKey 是 payload
+const trieType = computed(() => form.value.type === 'trie')
 const prettyEnabled = computed(
   // Vector Set / TimeSeries 为明文，始终可美化；Vector32 是 JSON 数组，可美化
   () =>
@@ -684,13 +686,21 @@ onUnmounted(() => window.removeEventListener('keydown', onEscapeKey, true))
       <el-form-item :label="t('redisValue.topkCount')" v-if="topkType">
         <el-input :model-value="String(form.fieldScore ?? 0)" disabled />
       </el-form-item>
+      <el-form-item :label="t('redisValue.trieScore')" v-if="trieType">
+        <el-input :model-value="String(form.fieldScore ?? 0)" disabled />
+      </el-form-item>
+      <el-form-item :label="t('redisValue.triePayload')" v-if="trieType">
+        <el-input :model-value="form.fieldKey || ''" disabled />
+      </el-form-item>
       <el-form-item
         :label="
           vectorsetType
             ? t('fieldSet.vector')
             : topkType
               ? t('fieldSet.element')
-              : t('fieldSet.value')
+              : trieType
+                ? t('redisValue.trieTerm')
+                : t('fieldSet.value')
         "
         class="field-value-item">
         <me-code
@@ -737,7 +747,9 @@ onUnmounted(() => window.removeEventListener('keydown', onEscapeKey, true))
                 ? t('redisValue.copyVector')
                 : topkType
                   ? t('redisValue.copyElement')
-                  : t('redisValue.copyValue')
+                  : trieType
+                    ? t('redisValue.copyTrieTerm')
+                    : t('redisValue.copyValue')
             "
             class="icon-btn"
             style="font-size: 18px; margin-left: 5px"

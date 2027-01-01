@@ -96,7 +96,7 @@ pub fn redis_scan_type_name(scan_type: &str) -> String {
         .unwrap_or_else(|| scan_type.to_string())
 }
 
-/// 没有内容视图的类型：除 TopK 外的 Bloom 家族、Trie、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
+/// 没有内容视图的类型：除 TopK / Trie 外的 Bloom 家族、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
 /// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
 /// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
@@ -115,7 +115,8 @@ pub fn is_opaque_value_type(t: &ValueType) -> bool {
         | ValueType::VectorSet
         | ValueType::JSON
         | ValueType::TimeSeries
-        | ValueType::TopK => false,
+        | ValueType::TopK
+        | ValueType::Trie => false,
         ValueType::Unknown(s) if s.eq_ignore_ascii_case("none") => false,
         _ => true,
     }
@@ -406,6 +407,32 @@ pub fn parse_ts_range_items(raw: Value) -> AnyResult<Vec<RedisTimeSeriesItem>> {
     }
 }
 
+/// `FT.SUGGET … WITHSCORES WITHPAYLOADS` → 词条、查询分数、payload。
+/// RESP2 / RESP3 都是扁平三元组；分数 RESP2 为字符串、RESP3 为 Double；无 payload 为 nil。
+pub fn parse_trie_sugget(raw: Value, format: &BytesFormat) -> AnyResult<Vec<RedisTrieItem>> {
+    let arr = match raw {
+        Value::Nil => return Ok(Vec::new()),
+        Value::Array(arr) if arr.len() % 3 == 0 => arr,
+        other => bail!(AppError::Internal {
+            message: format!("unexpected FT.SUGGET reply: {:?}", other)
+        }),
+    };
+    let mut items = Vec::with_capacity(arr.len() / 3);
+    let mut iter = arr.into_iter();
+    while let (Some(term), Some(score), Some(payload)) = (iter.next(), iter.next(), iter.next()) {
+        let payload = match payload {
+            Value::Nil => String::new(),
+            other => format_bytes(&redis_value_to_bulk_bytes(other), format),
+        };
+        items.push(RedisTrieItem {
+            value: format_bytes(&redis_value_to_bulk_bytes(term), format),
+            score: FromRedisValue::from_redis_value(score)?,
+            payload,
+        });
+    }
+    Ok(items)
+}
+
 /// `TOPK.LIST key WITHCOUNT` → 元素和估算计数，保持服务端的降序。
 /// RESP2 / RESP3 都是扁平数组 `[item, count, ...]`；空 TopK 是空数组。
 pub fn parse_topk_list(raw: Value, format: &BytesFormat) -> AnyResult<Vec<RedisTopkItem>> {
@@ -606,7 +633,7 @@ mod tests {
         assert_eq!(ui_key_type(ValueType::BloomFilterValKey), "bloomfltr");
         assert_eq!(ui_key_type_str("trietype0"), "trie");
         assert_eq!(redis_scan_type_name("trie"), "trietype0");
-        assert!(is_opaque_value_type(&to_key_type("trie")));
+        assert!(!is_opaque_value_type(&to_key_type("trie")));
         assert!(is_opaque_value_type(&to_key_type("bloom")));
         assert!(is_opaque_value_type(&ValueType::Unknown(
             "some-module".into()
@@ -685,6 +712,38 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].index, 2);
         assert_eq!(items[0].value, "ab");
+    }
+
+    /// FT.SUGGET 三元组：RESP2 分数是字符串，RESP3 是 Double；nil payload 为空串。
+    #[test]
+    fn trie_sugget_triples() {
+        assert!(
+            parse_trie_sugget(Value::Array(vec![]), &BytesFormat::UTF8)
+                .unwrap()
+                .is_empty()
+        );
+        let resp2 = Value::Array(vec![
+            Value::BulkString(b"alice".to_vec()),
+            Value::BulkString(b"0.45".to_vec()),
+            Value::Nil,
+            Value::BulkString(b"bob".to_vec()),
+            Value::BulkString(b"0.4".to_vec()),
+            Value::BulkString(b"user-bob".to_vec()),
+        ]);
+        let items = parse_trie_sugget(resp2, &BytesFormat::UTF8).unwrap();
+        assert_eq!(items[0].value, "alice");
+        assert!((items[0].score - 0.45).abs() < 1e-9);
+        assert_eq!(items[0].payload, "");
+        assert_eq!(items[1].payload, "user-bob");
+        let resp3 = Value::Array(vec![
+            Value::BulkString(b"alice".to_vec()),
+            Value::Double(0.45),
+            Value::Nil,
+        ]);
+        let items = parse_trie_sugget(resp3, &BytesFormat::Base64).unwrap();
+        assert_eq!(items[0].value, "YWxpY2U=");
+        let bad = Value::Array(vec![Value::BulkString(b"a".to_vec()), Value::Double(1.0)]);
+        assert!(parse_trie_sugget(bad, &BytesFormat::UTF8).is_err());
     }
 
     /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。

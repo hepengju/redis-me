@@ -22,6 +22,7 @@ import {
 } from '@/utils/redis/redis-display'
 import { redisKeyWireBase64 } from '@/utils/redis/redis-key'
 import { TOPK_DEFAULT_K, TOPK_INCREMENT_MAX, validateTopkItems } from '@/utils/redis/topk'
+import { validateTrieItems } from '@/utils/redis/trie'
 import { normalizeTsRangeBound } from '@/utils/redis/ts-range'
 import { parseAttrsInput, parseVectorInput } from '@/utils/redis/vector'
 // #endregion
@@ -80,6 +81,8 @@ const initForm = computed(() => ({
   attrsText: '',
   // TopK 新建键：TOPK.RESERVE 的 k
   topkK: TOPK_DEFAULT_K as number | null,
+  // Trie：FT.SUGADD INCR，已有词条累加分数
+  trieIncr: false,
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
@@ -91,8 +94,9 @@ const jsonType = computed(() => form.value.type === 'json')
 const vectorsetType = computed(() => form.value.type === 'vectorset')
 const timeseriesType = computed(() => form.value.type === 'timeseries')
 const topkType = computed(() => form.value.type === 'topk')
-// TopK 借用 fieldScore 存本次增量，默认 1；ZSet 分数默认 0
-const defaultFieldScore = () => (topkType.value ? 1 : 0)
+const trieType = computed(() => form.value.type === 'trie')
+// TopK 增量、Trie 分数默认 1；ZSet 分数默认 0
+const defaultFieldScore = () => (topkType.value || trieType.value ? 1 : 0)
 function resetFieldScore() {
   for (const item of form.value.fieldValueList) item.fieldScore = defaultFieldScore()
 }
@@ -197,6 +201,19 @@ function checkTopkItems(list: { fieldValue: string; fieldScore: number }[]): boo
     meErr(t('fieldAdd.topkIncrementInvalid', { max: TOPK_INCREMENT_MAX }))
   } else if (error) {
     meErr(t(error === 'nul' ? 'fieldAdd.topkNulInvalid' : 'fieldAdd.elementRequired'))
+  }
+  return !error
+}
+function checkTrieItems(
+  list: { fieldKey: string; fieldValue: string; fieldScore: number }[],
+): boolean {
+  const error = validateTrieItems(
+    list.map(item => ({ value: item.fieldValue, score: item.fieldScore, payload: item.fieldKey })),
+  )
+  if (error === 'score') {
+    meErr(t('fieldAdd.trieScoreInvalid'))
+  } else if (error) {
+    meErr(t(error === 'nul' ? 'fieldAdd.trieNulInvalid' : 'fieldAdd.elementRequired'))
   }
   return !error
 }
@@ -320,6 +337,7 @@ function submit() {
       if (isNewKey) fieldValueList = fieldValueList.filter(item => item.fieldValue)
       if ((!isNewKey || fieldValueList.length) && !checkTopkItems(fieldValueList)) return
     }
+    if (trieType.value && !checkTrieItems(fieldValueList)) return
 
     isSaving.value = true
     try {
@@ -350,6 +368,7 @@ const hint = computed(() => {
   if (form.value.type === 'zset') return t('fieldAdd.zsetHint')
   if (form.value.type === 'stream') return t('fieldAdd.streamHint')
   if (topkType.value) return t('fieldAdd.topkHint')
+  if (trieType.value) return t('fieldAdd.trieHint')
   if (form.value.type === 'timeseries') return t('fieldAdd.timeseriesHint')
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
@@ -456,6 +475,11 @@ function handleKeyTypeChange() {
         </div>
       </el-form-item>
 
+      <!-- Trie 新增字段：已有词条累加分数 -->
+      <el-form-item v-if="form.mode === 'field' && trieType">
+        <el-checkbox v-model="form.trieIncr">{{ t('fieldAdd.trieIncr') }}</el-checkbox>
+      </el-form-item>
+
       <!-- TopK 新建键：其余参数用服务端默认值 -->
       <el-form-item
         :label="t('fieldAdd.topkK')"
@@ -538,14 +562,28 @@ function handleKeyTypeChange() {
           <el-input
             type="text"
             v-model="item.fieldValue"
-            :placeholder="form.type === 'timeseries' ? t('fieldAdd.tsValue') : t('fieldAdd.value')"
+            :placeholder="
+              form.type === 'timeseries'
+                ? t('fieldAdd.tsValue')
+                : trieType
+                  ? t('redisValue.trieTerm')
+                  : t('fieldAdd.value')
+            "
             style="margin-right: 10px"
             :validate-event="false" />
           <el-input-number
             :controls="false"
             v-model="item.fieldScore"
             style="margin-right: 10px"
-            v-if="form.type === 'zset' || topkType"
+            v-if="form.type === 'zset' || topkType || trieType"
+            :validate-event="false" />
+          <!-- Trie：Payload 可选，放在分数后面，与表格列顺序一致 -->
+          <el-input
+            type="text"
+            v-model="item.fieldKey"
+            :placeholder="t('fieldAdd.triePayload')"
+            style="margin-right: 10px"
+            v-if="trieType"
             :validate-event="false" />
           <me-ttl
             v-if="form.type === 'hash' && share.capabilities.httlSupported"

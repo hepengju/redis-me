@@ -341,6 +341,12 @@ export type FieldScanMeta_Deserialize = {
 	tsMaxValue?: string | null,
 	/**  TimeSeries 扫描方向：true=`TS.REVRANGE`（新→旧），false=`TS.RANGE`；默认 true */
 	tsDesc?: boolean | null,
+	/**  Trie：`FT.SUGGET` 前缀，明文；空或缺省为空前缀 */
+	triePrefix?: string | null,
+	/**  Trie：是否带 `FUZZY` */
+	trieFuzzy?: boolean | null,
+	/**  Trie：`MAX`；缺省用 `FieldScanParam.count` */
+	trieMax?: number | null,
 };
 
 export type FieldScanMeta_Serialize = {
@@ -375,6 +381,12 @@ export type FieldScanMeta_Serialize = {
 	tsMaxValue: string | null,
 	/**  TimeSeries 扫描方向：true=`TS.REVRANGE`（新→旧），false=`TS.RANGE`；默认 true */
 	tsDesc: boolean | null,
+	/**  Trie：`FT.SUGGET` 前缀，明文；空或缺省为空前缀 */
+	triePrefix: string | null,
+	/**  Trie：是否带 `FUZZY` */
+	trieFuzzy: boolean | null,
+	/**  Trie：`MAX`；缺省用 `FieldScanParam.count` */
+	trieMax: number | null,
 };
 
 export type FieldScanParam = FieldScanParam_Serialize | FieldScanParam_Deserialize;
@@ -700,6 +712,8 @@ export type RedisFieldAdd_Deserialize = {
 	attrs?: string,
 	/**  TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传 */
 	topkK?: number | null,
+	/**  Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖 */
+	trieIncr?: boolean | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -724,6 +738,8 @@ export type RedisFieldAdd_Serialize = {
 	attrs: string,
 	/**  TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传 */
 	topkK: number | null,
+	/**  Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖 */
+	trieIncr: boolean | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */

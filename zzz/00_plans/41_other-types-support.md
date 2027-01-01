@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 起未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 起未开始  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -189,14 +189,14 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 「复制为命令」由 `supportsCopyAsCommand` 控制，详情页和 `KeyTree.vue` 右键对不支持的类型都隐藏。
 - `handle_other_value_type` 的报错改用 `ui_key_type`，并修正键不存在时误报不支持类型的问题。
 
-### 41.3 Trie
+### 41.3 Trie（已完成）
 
-- 先补种子：带 payload 且超过 5 条。
-- 读取：`field_scan_0_get` 增加分支，行带 payload，在 `model.rs` 新增。`FUZZY` 放进 `FieldScanMeta`。长度取 `FT.SUGLEN`。
-- 界面：前缀输入框 + 模糊开关，表格列为词条、分数、payload。默认空前缀；结果达到 `MAX` 时提示已截断，可加大 `MAX` 重查。
-- 写入：`FT.SUGADD`（可选 `INCR`）、`FT.SUGDEL`。不提供「编辑分数」：读不回原始分数，预填会把分数改错。
-- 新建键：`FT.SUGADD`，至少一个词条和分数。
-- `FT.SUGDEL` 删掉最后一条后键是否还在，实施时实测，并按结果决定刷新还是关闭详情。
+- 种子：`RedisME:type:trie` 现为 7 条，其中 `bob` / `alina` 带 payload。
+- 读取：`FT.SUGGET` 带 `WITHSCORES WITHPAYLOADS MAX`，行结构 `RedisTrieItem { value, score, payload }`。前缀、`FUZZY`、`MAX` 放在 `FieldScanMeta`，前缀按明文发送。长度取 `FT.SUGLEN`。
+- 界面：前缀输入框 + 模糊开关 + MAX（默认 20）。表格为词条、分数、payload。默认空前缀；结果条数达到 MAX 时提示已截断。分数是本次查询的归一化值，精确命中会到 `2^31`。
+- 写入：`FT.SUGADD`，新增字段可选 `INCR`。不提供编辑分数。行可删，走 `FT.SUGDEL`。
+- 新建键：至少一条词条和分数。Valkey 连接不显示入口。
+- 实测删掉最后一条后键消失；界面按键删除收尾，避免再 fieldScan 弹出键不存在。
 
 ### 41.4 Bloom / BloomFltr
 
@@ -270,7 +270,7 @@ Redis 8+ 或已加载对应模块的实例：
 | `RedisME:type:cms`     | `alice` 约为 3                                        | 累加后计数增加                  |
 | `RedisME:type:topk`    | 列表含 `alice` / `bob` / `张三`，`alice` 在前         | 新建键；写入超过 k 个后列表刷新 |
 | `RedisME:type:tdigest` | MIN=1，MAX=9                                          | 新增数值、重置                  |
-| `RedisME:type:trie`    | 默认列出 3 条；前缀 `a`、`张` 命中；中文显示正常      | 新增、累加、删除                |
+| `RedisME:type:trie`    | 默认列出 7 条；前缀 `a`、`张` 命中；payload 可见      | 新增、累加、删除                |
 
 - Valkey：用 `valkey/valkey-bundle` 测 BloomFltr（同一个 `RedisME:type:bf`），用 Valkey 9.2+ 测 PathHash。仓库里的 `valkey/valkey:9` 不带 valkey-bloom。
 - 每种类型在 RESP2、RESP3、只读连接下各看一遍；集群下抽查一种。

@@ -395,6 +395,15 @@ api_model!(FieldScanMeta {
     /// TimeSeries 扫描方向：true=`TS.REVRANGE`（新→旧），false=`TS.RANGE`；默认 true
     #[serde(default)]
     ts_desc: Option<bool>,
+    /// Trie：`FT.SUGGET` 前缀，明文；空或缺省为空前缀
+    #[serde(default)]
+    trie_prefix: Option<String>,
+    /// Trie：是否带 `FUZZY`
+    #[serde(default)]
+    trie_fuzzy: Option<bool>,
+    /// Trie：`MAX`；缺省用 `FieldScanParam.count`
+    #[serde(default)]
+    trie_max: Option<u64>,
 });
 
 api_model!(FieldScanParam {
@@ -718,6 +727,13 @@ api_model!(RedisTopkItem {
     count: u64,
 });
 
+// Trie 行（fieldScan）：value 为词条 wire，score 为本次查询的归一化分数，payload 为 wire（无则为空串）
+api_model!(RedisTrieItem {
+    value: String,
+    score: f64,
+    payload: String,
+});
+
 // 字段新增
 api_model!(RedisFieldAdd {
     /// 目标 Redis 键（与 `RedisFieldSet` / `RedisFieldDel` 一致）；`bytes` 为空时由 `key` 文本 + `key_fmt` 解析
@@ -741,6 +757,9 @@ api_model!(RedisFieldAdd {
     /// TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传
     #[serde(default)]
     topk_k: Option<u64>,
+    /// Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖
+    #[serde(default)]
+    trie_incr: Option<bool>,
     field_value_list: Vec<RedisFieldValue>,
     stream_id: String, // stream
 

@@ -79,9 +79,9 @@ import {
 } from '@/utils/codec/format'
 import { isConnMinimalMode } from '@/utils/conn'
 import { useFavorites, addFavorite, removeFavorite, isFavorited } from '@/utils/redis/favorite'
-import { captureKeyMemoryWrite } from '@/utils/redis/key-memory-cache'
+import { captureKeyMemoryWrite, invalidateKeyMemory } from '@/utils/redis/key-memory-cache'
 import { invalidateKeyTtl } from '@/utils/redis/key-ttl-cache'
-import { resolveKeyType } from '@/utils/redis/key-type-cache'
+import { invalidateKeyType, resolveKeyType } from '@/utils/redis/key-type-cache'
 import { hasValueView, supportsCopyAsCommand, toRedisRawType } from '@/utils/redis/redis-display'
 import {
   buildScanPattern,
@@ -90,6 +90,7 @@ import {
   computeScanProgress,
 } from '@/utils/redis/redis-glob'
 import { indexCreateDraft, type IndexDraftField } from '@/utils/redis/search-ddl'
+import { TRIE_DEFAULT_MAX } from '@/utils/redis/trie'
 import { normalizeTsRangeBound } from '@/utils/redis/ts-range'
 import { meTtlFromAt, meTtlToAt } from '@/utils/redis/ttl'
 import KeyRename from '@/views/key/KeyRename.vue'
@@ -166,6 +167,7 @@ const vectorsetType = computed(() => 'vectorset' === redisValue.value?.type)
 const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
+const trieType = computed(() => 'trie' === redisValue.value?.type)
 const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
 const canEditRow = computed(() => canEdit.value && supportsFieldEdit(redisValue.value?.type))
 const canDeleteRow = computed(() => canEdit.value && supportsFieldDelete(redisValue.value?.type))
@@ -201,11 +203,16 @@ const showScanControl = computed(() => {
 })
 const showFieldExactCheckbox = computed(() => supportsFieldServerScan(redisValue.value?.type))
 // Array / VectorSet 无服务端 MATCH：输入框仅本地过滤；精确勾选走 ARGET / VISMEMBER
-const fieldScanInputPlaceholder = computed(() =>
-  listType.value || streamType.value || arrayType.value || vectorsetType.value || topkType.value
+const fieldScanInputPlaceholder = computed(() => {
+  if (trieType.value) return t('redisValue.triePrefixPlaceholder')
+  return listType.value ||
+    streamType.value ||
+    arrayType.value ||
+    vectorsetType.value ||
+    topkType.value
     ? t('redisValue.listStreamFilterPlaceholder')
-    : t('redisValue.fieldScanPlaceholder'),
-)
+    : t('redisValue.fieldScanPlaceholder')
+})
 const fieldExactSearchTip = computed(() => {
   if (arrayType.value) return t('redisValue.fieldExactSearchArray')
   if (vectorsetType.value) return t('redisValue.fieldExactSearchVectorSet')
@@ -269,6 +276,9 @@ const tsMin = ref('')
 const tsMax = ref('')
 const tsMinValue = ref('')
 const tsMaxValue = ref('')
+// Trie：前缀走服务端 FT.SUGGET，不包 glob；MAX 默认 20
+const trieFuzzy = ref(false)
+const trieMax = ref(TRIE_DEFAULT_MAX)
 
 function toggleListSortOrder() {
   listDescAsc.value = !listDescAsc.value
@@ -606,6 +616,12 @@ function fieldScanValueForJsonView(type: string, value: unknown): unknown {
         value: wireToUtf8JsonText(row.value),
         count: row.count,
       }))
+    case 'trie':
+      return (value as ValueTableRow[]).map(row => ({
+        value: wireToUtf8JsonText(row.value),
+        score: row.score,
+        payload: row.payload ? wireToUtf8JsonText(row.payload) : '',
+      }))
     case 'vectorset':
       // { name, vector, attrs } 对象数组
       return (value as { name: string; vector: string; attrs: string }[]).map(v => {
@@ -707,6 +723,7 @@ const fieldWireDisplayText = computed(() => {
   for (const row of dataList.value) {
     put(row.key)
     if (typeof row.value === 'string') put(row.value)
+    if (typeof row.payload === 'string') put(row.payload)
   }
   return map
 })
@@ -729,6 +746,7 @@ const filterDataList = computed(() => {
     if (cell.toLowerCase().indexOf(key) > -1) return true
     if ((row.score?.toString() ?? '').indexOf(key) > -1) return true
     if ((row.count?.toString() ?? '').indexOf(key) > -1) return true
+    if ((row.payload ? wireDisplay(row.payload).toLowerCase() : '').indexOf(key) > -1) return true
     if (String(row.index ?? '').indexOf(key) > -1) return true
     return false
   })
@@ -763,6 +781,8 @@ const filterFieldList = computed(() => {
 })
 
 const tableDisplayList = computed(() => {
+  // Trie 前缀已由服务端过滤，不再做本地包含匹配
+  if (trieType.value) return dataList.value
   if (hashType.value || setType.value || zsetType.value || vectorsetType.value) {
     return filterFieldList.value
   }
@@ -864,13 +884,29 @@ function restartFieldScan() {
 async function onFieldSearch() {
   await restartFieldScan()
 }
+function onTrieFuzzyChange() {
+  // 换键 resetParam 会改回默认值，这时不要再扫一遍
+  if (paramResetting || !trieType.value) return
+  void restartFieldScan()
+}
+function onTrieMaxChange() {
+  if (paramResetting || !trieType.value) return
+  void restartFieldScan()
+}
+const showTrieTruncated = computed(() => {
+  if (!trieType.value) return false
+  const max = trieMax.value || TRIE_DEFAULT_MAX
+  return dataList.value.length >= max
+})
 function manualRefreshKey() {
   prepareManualKeyRefresh()
   return restartFieldScan()
 }
 
 // 参数与辅助
+let paramResetting = false
 function resetParam() {
+  paramResetting = true
   fieldKeyword.value = ''
   fieldExact.value = false
   listIndexMin.value = ''
@@ -880,11 +916,14 @@ function resetParam() {
   tsDescAsc.value = false
   zsetScoreMin.value = ''
   zsetScoreMax.value = ''
+  trieFuzzy.value = false
+  trieMax.value = TRIE_DEFAULT_MAX
   vectorsetSample.value = true
   tsMin.value = ''
   tsMax.value = ''
   tsMinValue.value = ''
   tsMaxValue.value = ''
+  paramResetting = false
 }
 function fieldScanIncludeMeta(): boolean {
   return cursor.value == null // 续扫跳过 TYPE/TTL/MEMORY 等
@@ -914,6 +953,10 @@ function buildFieldScanParam() {
       tsMinValue: tsMinValue.value.trim() || null,
       tsMaxValue: tsMaxValue.value.trim() || null,
       tsDesc: !tsDescAsc.value,
+      // 首扫时键类型未定，Trie 参数也恒送；非 Trie 后端忽略。前缀原样发送，不能走 buildScanPattern
+      triePrefix: fieldKeyword.value,
+      trieFuzzy: trieFuzzy.value,
+      trieMax: trieMax.value,
       valueByteLimit: VALUE_BYTE_LIMIT.value,
       valuePreviewBytes: VALUE_PREVIEW_BYTES.value,
       forceFullValue: forceFullValue.value,
@@ -1394,7 +1437,12 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
   cols.push({
     key: 'value',
     prop: 'value',
-    title: vectorsetType.value || topkType.value ? t('redisValue.element') : t('redisValue.value'),
+    title:
+      vectorsetType.value || topkType.value
+        ? t('redisValue.element')
+        : trieType.value
+          ? t('redisValue.trieTerm')
+          : t('redisValue.value'),
     minWidth: 180,
     sortMethod: compareFieldRowValue,
     formatter: row => fieldRowDisplayValue(row),
@@ -1409,6 +1457,17 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
   }
   if (topkType.value) {
     cols.push({ key: 'count', prop: 'count', title: t('redisValue.topkCount'), width: 160 })
+  }
+  if (trieType.value) {
+    // 查询分数常有 18～19 位，140 会省略；200 含左右内边距后能放下全文
+    cols.push({ key: 'score', prop: 'score', title: t('redisValue.trieScore'), width: 200 })
+    cols.push({
+      key: 'payload',
+      prop: 'payload',
+      title: t('redisValue.triePayload'),
+      minWidth: 160,
+      formatter: row => (row.payload ? wireDisplay(row.payload) : ''),
+    })
   }
   if (showHashFieldTtlOption.value && scanHashFieldTtl.value) {
     cols.push({
@@ -1461,7 +1520,13 @@ async function openFieldPanel(row: ValueTableRow, index: number, readonly: boole
       : String(row.value ?? '') // TimeSeries 等明文也走此支
   const tsOrKey = timeseriesType.value ? String(row.key ?? '') : row.key || ''
   const params = {
-    fieldKey: vectorsetType.value ? String(row.value ?? '') : tsOrKey,
+    fieldKey: vectorsetType.value
+      ? String(row.value ?? '')
+      : trieType.value
+        ? row.payload
+          ? wireDisplay(row.payload)
+          : ''
+        : tsOrKey,
     fieldScore: (topkType.value ? row.count : row.score) || 0,
     fieldTtl: row.ttl ?? -1,
     fieldExpireAt:
@@ -1632,6 +1697,8 @@ function onFieldRowMoreCommand(command: string, row: ValueTableRow) {
     meCopy(String(row.id ?? ''))
   } else if (command === 'copyScore') {
     meCopy(String(row.score ?? ''))
+  } else if (command === 'copyPayload') {
+    meCopy(row.payload ? wireDisplay(row.payload) : '')
   } else if (command === 'copyCount') {
     meCopy(String(row.count ?? ''))
   } else if (command === 'copyAsCommand') {
@@ -1714,6 +1781,20 @@ async function fieldDel(row: ValueTableRow) {
 
   await meCommands.fieldDel(share.conn!.id, param)
   meOk(t('deleteOk'))
+  // Trie 删掉最后一条后键会消失；再 fieldScan 会弹 key_not_found，直接按键删除收尾
+  if (trieType.value) {
+    if ((rv.length ?? 0) <= 1 && share.conn && share.redisKey) {
+      const id = share.conn.id
+      const rk = share.redisKey
+      invalidateKeyType(id, rk)
+      invalidateKeyMemory(id, rk)
+      invalidateKeyTtl(id, rk)
+      bus.emit(KEY_DELETE, rk)
+      return
+    }
+    await refreshKey(false, false, false, true)
+    return
+  }
   // 不整表刷新：保留扫描参数、本地过滤和表格排序，只摘掉这一行
   dropDeletedFieldRow(row)
 }
@@ -2301,6 +2382,12 @@ onUnmounted(() => {
 
         <!-- 表格显示 -->
         <div class="me-flex value-table-pane" v-else @click="onFieldPanelOutsideClick">
+          <el-alert
+            v-if="showTrieTruncated"
+            type="warning"
+            :closable="false"
+            :title="t('redisValue.trieTruncated')"
+            style="margin-bottom: 8px" />
           <div class="me-flex table-toolbar">
             <!-- TimeSeries：去掉本地过滤，工具栏留给时间/数值区间 -->
             <el-input
@@ -2310,7 +2397,8 @@ onUnmounted(() => {
               :readonly="loading"
               clearable
               class="field-scan-input"
-              @keyup.enter="onFieldSearch">
+              @keyup.enter="onFieldSearch"
+              @clear="trieType && onFieldSearch()">
               <!-- 精确勾选在左侧，查询在右侧，与键区一致 -->
               <template v-if="showFieldExactCheckbox" #prefix>
                 <el-tooltip
@@ -2336,6 +2424,21 @@ onUnmounted(() => {
                 </div>
               </template>
             </el-input>
+
+            <div v-if="trieType" class="list-range-inputs">
+              <el-checkbox v-model="trieFuzzy" @change="onTrieFuzzyChange">
+                {{ t('redisValue.trieFuzzy') }}
+              </el-checkbox>
+              <el-input-number
+                v-model="trieMax"
+                :min="1"
+                :precision="0"
+                :controls="false"
+                :placeholder="t('redisValue.trieMax')"
+                style="width: 88px"
+                @change="onTrieMaxChange"
+                @keyup.enter="onTrieMaxChange" />
+            </div>
 
             <div v-if="streamType" class="stream-range-inputs">
               <el-input
@@ -2663,7 +2766,9 @@ onUnmounted(() => {
                             :name="
                               vectorsetType || topkType
                                 ? t('redisValue.copyElement')
-                                : t('redisValue.copyValue')
+                                : trieType
+                                  ? t('redisValue.copyTrieTerm')
+                                  : t('redisValue.copyValue')
                             " />
                         </el-dropdown-item>
                         <!-- VectorSet：复制向量、复制属性（与列序一致） -->
@@ -2675,8 +2780,17 @@ onUnmounted(() => {
                         <el-dropdown-item v-if="vectorsetType" command="copyAttrs">
                           <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyAttrs')" />
                         </el-dropdown-item>
-                        <el-dropdown-item v-if="zsetType" command="copyScore">
-                          <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyScore')" />
+                        <el-dropdown-item v-if="zsetType || trieType" command="copyScore">
+                          <me-icon
+                            icon="el-icon-document-copy"
+                            :name="
+                              trieType ? t('redisValue.copyTrieScore') : t('redisValue.copyScore')
+                            " />
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="trieType" command="copyPayload">
+                          <me-icon
+                            icon="el-icon-document-copy"
+                            :name="t('redisValue.copyTriePayload')" />
                         </el-dropdown-item>
                         <el-dropdown-item v-if="topkType" command="copyCount">
                           <me-icon

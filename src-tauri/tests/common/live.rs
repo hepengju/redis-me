@@ -87,6 +87,9 @@ pub fn empty_meta() -> FieldScanMeta {
         ts_min_value: None,
         ts_max_value: None,
         ts_desc: None,
+        trie_prefix: None,
+        trie_fuzzy: None,
+        trie_max: None,
     }
 }
 

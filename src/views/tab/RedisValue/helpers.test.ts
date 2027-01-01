@@ -278,6 +278,18 @@ describe('TopK 表格能力', () => {
     expect(supportsFieldDelete('topk')).toBe(false)
     expect(KEY_INFO_COMMAND.topk).toBe('TOPK.INFO')
   })
+})
+
+describe('Trie 表格能力', () => {
+  it('表格展示，前缀一次取 MAX 条，可删不可改', () => {
+    expect(supportsTableView('trie')).toBe(true)
+    expect(supportsFieldServerScan('trie')).toBe(false)
+    expect(shouldFieldScanAuto('trie', false)).toBe(false)
+    expect(supportsFieldRowRefresh('trie')).toBe(false)
+    expect(supportsFieldEdit('trie')).toBe(false)
+    expect(supportsFieldDelete('trie')).toBe(true)
+    expect(KEY_INFO_COMMAND.trie).toBeUndefined()
+  })
 
   it('原有类型的行操作不变', () => {
     expect(KEY_INFO_COMMAND).toMatchObject({
