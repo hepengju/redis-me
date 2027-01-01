@@ -123,9 +123,9 @@ describe('meType / meKeyShort', () => {
       'E',
       'Z',
       'V',
-      'A',
-      'X',
       'J',
+      'X',
+      'A',
       'T',
       'B',
       'C',
@@ -198,12 +198,12 @@ describe('meType / meKeyShort', () => {
     expect(meType('string')).toBe('primary')
     expect(meType('hash')).toBe('success')
     expect(meType('list')).toBe('warning')
-    expect(meType('array')).toBe('warning')
+    expect(meType('array')).toBe('info')
     expect(meType('set')).toBe('danger')
     expect(meType('zset')).toBe('danger')
     expect(meType('vectorset')).toBe('danger')
-    expect(meType('stream')).toBe('info')
-    expect(meType('json')).toBe('info')
+    expect(meType('stream')).toBe('warning')
+    expect(meType('json')).toBe('warning')
     expect(meType('timeseries')).toBe('info')
     expect(meType('bloom')).toBe('info')
     expect(meType('cuckoo')).toBe('info')

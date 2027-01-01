@@ -209,6 +209,9 @@ const searchMode = computed(() => keyType.value === SEARCH_TYPE)
 const searchSupported = computed(() => share.capabilities.redisSearchSupported)
 // ALL 算进左列。17 个类型加 ALL 共 18 项，左右各 9 项
 const keyTypeFilterLeftCount = Math.ceil((KEY_TYPE_LIST.length + 1) / 2) - 1
+// 新建键下拉按产品过滤后的类型数对半，先竖排左列再竖排右列
+const addKeyTypeList = computed(() => keyTypeAddList(share.capabilities.isValkey))
+const addKeyTypeLeftCount = computed(() => Math.ceil(addKeyTypeList.value.length / 2))
 
 const keyTypeTag = computed(() => {
   const v = keyType.value
@@ -1786,15 +1789,23 @@ async function mockData(): Promise<void> {
           </template>
           <template v-if="canEdit" #append>
             <!-- 与左侧类型下拉同款：tag 触发器 + 浮动菜单，选类型后直接打开新增对话框 -->
-            <el-dropdown placement="bottom-start" @command="chooseAddKeyType">
+            <el-dropdown
+              placement="bottom-start"
+              popper-class="key-type-add-popper"
+              @command="chooseAddKeyType">
               <el-tag type="info" effect="plain" class="key-add-tag">
                 <me-icon icon="el-icon-plus" />
               </el-tag>
               <template #dropdown>
+                <!-- 两列仍用一个 menu：两个 menu 会抢同一个焦点根，界面会卡死 -->
                 <el-dropdown-menu>
                   <el-dropdown-item
-                    v-for="item in keyTypeAddList(share.capabilities.isValkey)"
-                    :command="item.value">
+                    v-for="(item, index) in addKeyTypeList"
+                    :key="item.value"
+                    :command="item.value"
+                    :class="
+                      index < addKeyTypeLeftCount ? 'key-type-col-left' : 'key-type-col-right'
+                    ">
                     <el-tag :type="item.type" effect="dark" style="width: 26px" hit>
                       {{ meKeyShort(item.value) }}
                     </el-tag>
@@ -2643,8 +2654,9 @@ async function mockData(): Promise<void> {
 
 <!-- 下拉菜单 teleport 到 body，scoped 选择器选不中 -->
 <style lang="scss">
-// Search 占满一行；其余先竖排左列，再竖排右列
-.key-type-filter-popper .el-dropdown-menu {
+// Search 占满一行；其余先竖排左列，再竖排右列。新增键下拉同样两列
+.key-type-filter-popper .el-dropdown-menu,
+.key-type-add-popper .el-dropdown-menu {
   display: grid;
   // dense：右列回头填左列旁边的空位，否则会整列沉到底部
   grid-auto-flow: dense;
