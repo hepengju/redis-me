@@ -33,9 +33,13 @@ import {
   CUCKOO_DEFAULT_CAPACITY,
   isCmsType,
   isCuckooType,
+  isTdigestType,
+  TDIGEST_DEFAULT_COMPRESSION,
   validateCmsDim,
   validateCmsItems,
   validateCuckooCapacity,
+  validateTdigestCompression,
+  validateTdigestItems,
 } from '@/utils/redis/sketch'
 import { TOPK_DEFAULT_K, TOPK_INCREMENT_MAX, validateTopkItems } from '@/utils/redis/topk'
 import { validateTrieItems } from '@/utils/redis/trie'
@@ -110,6 +114,8 @@ const initForm = computed(() => ({
   // CMS 新建键：CMS.INITBYDIM
   cmsWidth: CMS_DEFAULT_WIDTH as number | null,
   cmsDepth: CMS_DEFAULT_DEPTH as number | null,
+  // TDigest 新建键：TDIGEST.CREATE compression；空则用服务端默认 100
+  tdigestCompression: TDIGEST_DEFAULT_COMPRESSION as number | null,
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
@@ -125,6 +131,8 @@ const trieType = computed(() => form.value.type === 'trie')
 const bloomType = computed(() => isBloomType(form.value.type))
 const cuckooType = computed(() => isCuckooType(form.value.type))
 const cmsType = computed(() => isCmsType(form.value.type))
+const tdigestType = computed(() => isTdigestType(form.value.type))
+const plainNumberType = computed(() => timeseriesType.value || tdigestType.value)
 // TopK / CMS 增量、Trie 分数默认 1；ZSet 分数默认 0
 const defaultFieldScore = () => (topkType.value || trieType.value || cmsType.value ? 1 : 0)
 function resetFieldScore() {
@@ -145,6 +153,7 @@ const rules = computed(() => ({
   cuckooCapacity: [{ required: true, message: t('fieldAdd.cuckooCapacityInvalid') }],
   cmsWidth: [{ required: true, message: t('fieldAdd.cmsWidthInvalid') }],
   cmsDepth: [{ required: true, message: t('fieldAdd.cmsDepthInvalid') }],
+  tdigestCompression: [{ required: false, message: t('fieldAdd.tdigestCompressionInvalid') }],
   ttl: [
     { required: true, message: t('fieldAdd.ttlRequired') },
     {
@@ -250,6 +259,18 @@ function checkCmsItems(list: { fieldValue: string; fieldScore: number }[]): bool
   }
   return !error
 }
+function checkTdigestItems(list: { fieldValue: string }[], allowEmpty: boolean): boolean {
+  const error = validateTdigestItems(
+    list.map(item => ({ value: item.fieldValue })),
+    allowEmpty,
+  )
+  if (error === 'number') {
+    meErr(t('fieldAdd.tdigestValueInvalid'))
+  } else if (error) {
+    meErr(t('fieldAdd.tdigestValueRequired'))
+  }
+  return !error
+}
 function checkTrieItems(
   list: { fieldKey: string; fieldValue: string; fieldScore: number }[],
 ): boolean {
@@ -320,6 +341,16 @@ function submit() {
       attrs = attrsParsed.json
     }
 
+    // TDigest：观测值须为有限数字；新建可留空
+    if (tdigestType.value) {
+      if (form.value.mode === 'key' && validateTdigestCompression(form.value.tdigestCompression)) {
+        meErr(t('fieldAdd.tdigestCompressionInvalid'))
+        return
+      }
+      const isNewKey = form.value.mode === 'key'
+      if (!checkTdigestItems(form.value.fieldValueList, isNewKey)) return
+    }
+
     // TimeSeries：校验数值明文；空列表由后端 TS.ADD * 0
     if (timeseriesType.value) {
       for (const item of form.value.fieldValueList) {
@@ -345,11 +376,13 @@ function submit() {
           ? String(item.fieldKey).trim()
           : timeseriesType.value
             ? normalizeTsRangeBound(String(item.fieldKey ?? ''))
-            : meViewToWire(item.fieldKey, valViewFmt),
-        // Vector Set 向量走 vector[]；TimeSeries 明文；其余 wire
+            : tdigestType.value
+              ? ''
+              : meViewToWire(item.fieldKey, valViewFmt),
+        // Vector Set 向量走 vector[]；TimeSeries / TDigest 明文；其余 wire
         fieldValue: vectorsetType.value
           ? ''
-          : timeseriesType.value
+          : plainNumberType.value
             ? String(item.fieldValue).trim()
             : meViewToWire(item.fieldValue, valViewFmt),
       }))
@@ -451,7 +484,7 @@ function submit() {
         ttl: keyTtlRef.value?.toSeconds() ?? form.value.ttl,
         fieldValueList,
         keyFmt: IPC_WIRE_FORMAT,
-        valFmt: isJson || timeseriesType.value ? 'utf8' : IPC_WIRE_FORMAT,
+        valFmt: isJson || plainNumberType.value ? 'utf8' : IPC_WIRE_FORMAT,
       })
       visible.value = false
       emit('success', redisKey)
@@ -472,6 +505,7 @@ const hint = computed(() => {
   if (bloomType.value && form.value.mode === 'key') return t('fieldAdd.bloomHint')
   if (cuckooType.value && form.value.mode === 'key') return t('fieldAdd.cuckooHint')
   if (cmsType.value) return t('fieldAdd.cmsHint')
+  if (tdigestType.value && form.value.mode === 'key') return t('fieldAdd.tdigestHint')
   if (form.value.type === 'timeseries') return t('fieldAdd.timeseriesHint')
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
@@ -487,7 +521,7 @@ watch(
   },
 )
 
-// json / stream / timeseries 不支持值编码（TS 为数值明文）
+// json / stream / timeseries / tdigest 不支持值编码（TS / TDigest 为数值明文）
 function handleKeyTypeChange() {
   // 只把仍是旧默认值的分数/增量换成新类型的默认值，已改过的保留
   const next = defaultFieldScore()
@@ -497,6 +531,9 @@ function handleKeyTypeChange() {
   }
   if (jsonType.value || timeseriesType.value) {
     form.value.keyFmt = 'utf8'
+    form.value.valFmt = 'utf8'
+  } else if (tdigestType.value) {
+    // TDigest 观测值是数值明文；键名仍可按编码解析
     form.value.valFmt = 'utf8'
   }
 }
@@ -673,6 +710,20 @@ function handleKeyTypeChange() {
         </el-form-item>
       </div>
 
+      <!-- TDigest 新建键：compression 可选，默认 100 -->
+      <el-form-item
+        :label="t('fieldAdd.tdigestCompression')"
+        prop="tdigestCompression"
+        v-if="form.mode === 'key' && tdigestType">
+        <el-input-number
+          v-model="form.tdigestCompression"
+          :controls="false"
+          :min="1"
+          :precision="0"
+          align="left"
+          style="width: 100%" />
+      </el-form-item>
+
       <!-- TopK 新建键：其余参数用服务端默认值 -->
       <el-form-item
         :label="t('fieldAdd.topkK')"
@@ -725,7 +776,7 @@ function handleKeyTypeChange() {
 
       <!-- key, value, score: 非 string / json / vectorset -->
       <el-form-item
-        :label="t('fieldAdd.element') + ' ' + hint"
+        :label="(tdigestType ? t('fieldAdd.tdigestValue') : t('fieldAdd.element')) + ' ' + hint"
         v-if="!stringOrJsonType && !vectorsetType">
         <div
           v-for="(item, index) in form.fieldValueList"
@@ -756,7 +807,7 @@ function handleKeyTypeChange() {
             type="text"
             v-model="item.fieldValue"
             :placeholder="
-              form.type === 'timeseries'
+              form.type === 'timeseries' || tdigestType
                 ? t('fieldAdd.tsValue')
                 : trieType
                   ? t('redisValue.trieTerm')
@@ -805,12 +856,12 @@ function handleKeyTypeChange() {
             <el-option v-for="item in BYTES_FORMAT" :label="item" :value="item.toLowerCase()" />
           </el-select>
 
-          <!-- 值编码；Vector Set 仅元素名走 wire，文案改为元素编码；TimeSeries 数值明文 -->
-          <el-text v-show="!timeseriesType" type="info">{{
+          <!-- 值编码；Vector Set 仅元素名走 wire，文案改为元素编码；TimeSeries / TDigest 数值明文 -->
+          <el-text v-show="!plainNumberType" type="info">{{
             vectorsetType ? t('fieldAdd.elementCodec') : t('fieldAdd.valueCodec')
           }}</el-text>
           <el-select
-            v-show="!timeseriesType"
+            v-show="!plainNumberType"
             v-model="form.valFmt"
             style="width: 100px; margin: 0 20px 0 10px"
             :disabled="jsonType">

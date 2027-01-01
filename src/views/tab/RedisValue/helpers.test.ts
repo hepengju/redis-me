@@ -5,6 +5,7 @@ import type { FieldScanResult } from '@/types/tauri-specta'
 
 import {
   isSketchType,
+  isTdigestType,
   KEY_INFO_COMMAND,
   shouldFieldScanAuto,
   supportsFieldDelete,
@@ -323,5 +324,16 @@ describe('Sketch 详情能力', () => {
     expect(KEY_INFO_COMMAND.bloomfltr).toBe('BF.INFO')
     expect(KEY_INFO_COMMAND.cuckoo).toBe('CF.INFO')
     expect(KEY_INFO_COMMAND.cms).toBe('CMS.INFO')
+  })
+})
+
+describe('TDigest 详情能力', () => {
+  it('INFO + 查询，无表格、不可改主表行', () => {
+    expect(isTdigestType('tdigest')).toBe(true)
+    expect(isSketchType('tdigest')).toBe(false)
+    expect(supportsTableView('tdigest')).toBe(false)
+    expect(supportsFieldEdit('tdigest')).toBe(false)
+    expect(supportsFieldDelete('tdigest')).toBe(false)
+    expect(KEY_INFO_COMMAND.tdigest).toBe('TDIGEST.INFO')
   })
 })

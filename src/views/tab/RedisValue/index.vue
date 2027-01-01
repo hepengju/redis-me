@@ -122,6 +122,7 @@ import {
   supportsFieldRowRefresh,
   supportsFieldServerScan,
   isSketchType,
+  isTdigestType,
   supportsTableView,
   toViewState,
   type FieldScanViewState,
@@ -135,6 +136,7 @@ import TableInfo from './TableInfo.vue'
 import TableTsChart from './TableTsChart.vue'
 import TableVSim from './TableVSim.vue'
 import TableZsetRange from './TableZsetRange.vue'
+import TdigestDetail from './TdigestDetail.vue'
 import ValueShortcut from './ValueShortcut.vue'
 // #endregion
 
@@ -171,10 +173,13 @@ const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
 const trieType = computed(() => 'trie' === redisValue.value?.type)
 const sketchType = computed(() => isSketchType(redisValue.value?.type))
+const tdigestType = computed(() => isTdigestType(redisValue.value?.type))
 const cmsType = computed(() => redisValue.value?.type === 'cms')
 const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
-// 未知类型和 Bloom 没有可复制、美化或改编码的原始内容
-const showValueTools = computed(() => !placeholderType.value && !sketchType.value)
+// 未知类型、Bloom 家族和 TDigest 没有可复制、美化或改编码的原始内容
+const showValueTools = computed(
+  () => !placeholderType.value && !sketchType.value && !tdigestType.value,
+)
 const canEditRow = computed(() => canEdit.value && supportsFieldEdit(redisValue.value?.type))
 const canDeleteRow = computed(() => canEdit.value && supportsFieldDelete(redisValue.value?.type))
 const canCopyAsCommand = computed(() => supportsCopyAsCommand(redisValue.value?.type))
@@ -1353,13 +1358,14 @@ const fieldSetRow = ref<ValueTableRow | null>(null) // 排序/筛选后 index �
 function fieldAdd() {
   const rv = redisValue.value
   if (!rv || !canEdit.value) return
-  // TimeSeries：默认时间戳 *（服务器当前时间）；value 明文不走 wire
+  // TimeSeries / TDigest：数值明文不走 wire。TimeSeries 默认时间戳 *
   const isTs = rv.type === 'timeseries'
+  const plainNumber = isTs || rv.type === 'tdigest'
   fieldAddRef.value?.open({
     mode: 'field',
     type: rv.type,
-    valFmt: isTs ? 'utf8' : IPC_WIRE_FORMAT,
-    viewValFmt: isTs ? 'utf8' : viewFmtForField(bytesFormat.value),
+    valFmt: plainNumber ? 'utf8' : IPC_WIRE_FORMAT,
+    viewValFmt: plainNumber ? 'utf8' : viewFmtForField(bytesFormat.value),
     key: { ...share.redisKey! },
     vectorDim: rv.vectorDim,
     ...(isTs
@@ -2053,7 +2059,7 @@ function openSketchInfo() {
   tableInfoRef.value?.open('keyinfo', { command: keyInfoCommand.value })
 }
 function onPopCommand(command: string) {
-  // ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO / CF.INFO / CMS.INFO 等只读扩展；sketch 主区按钮也走这里
+  // ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO / CF.INFO / CMS.INFO / TDIGEST.INFO 等只读扩展；sketch 主区按钮也走这里
   if (command === 'KEYINFO') {
     openSketchInfo()
     return
@@ -2128,6 +2134,8 @@ const textLength = computed(() => {
   }
   // CMS 的 length 是 INFO count，总计数不是元素个数
   if (cmsType.value) return t('redisValue.cmsTotalCount') + rv.length
+  // TDigest 的 length 是 Observations
+  if (tdigestType.value) return t('redisValue.tdigestObservations') + rv.length
   // 键还在就显示总数，含 0。Hash/Set 等删空后键会消失；TopK / TimeSeries / Bloom 可以空着还在
   return t('redisValue.totalCount') + rv.length
 })
@@ -2385,6 +2393,16 @@ onUnmounted(() => {
           :can-edit="canEdit"
           :info-command="keyInfoCommand"
           :sketch-type="redisValue?.type ?? ''"
+          @insert="fieldAdd"
+          @info="openSketchInfo"
+          @changed="refreshKey" />
+
+        <!-- TDigest：常用分位 + 按分位或数值查询；观测值列不出来 -->
+        <TdigestDetail
+          v-else-if="tdigestType"
+          :can-edit="canEdit"
+          :info-command="keyInfoCommand"
+          :observations="redisValue?.length ?? 0"
           @insert="fieldAdd"
           @info="openSketchInfo"
           @changed="refreshKey" />

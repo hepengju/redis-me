@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 起未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 TDigest 已完成；41.7 起未开始  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -215,13 +215,13 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 写入：Cuckoo 用 `CF.INSERT … NOCREATE ITEMS`，可选 `CF.INSERTNX`；`CF.DEL` 需确认，未命中的查询记录不提供删除。CMS 用 `CMS.INCRBY`，界面只收正整数。
 - 新建：Cuckoo `CF.RESERVE` 填容量（默认 1024）；CMS `CMS.INITBYDIM` 填 width / depth（默认 2000 / 5）。元素可留空。Valkey 连接不显示入口。
 
-### 41.6 TDigest
+### 41.6 TDigest（已完成）
 
-- `TDIGEST.MIN` / `MAX` / `QUANTILE` / `CDF` 并入查询 IPC，结果用明文字符串。
-- 界面：INFO + MIN / MAX 和 P50 / P90 / P95 / P99；可输入分位或数值查询。空结构显示空状态，隐藏底栏编码选择。
-- 写入：`TDIGEST.ADD`，可一次多个数值。`TDIGEST.RESET` 放「更多」，需确认。
-- 新建键：`TDIGEST.CREATE`，compression 可选。
-- 测试覆盖空结构和 `nan` / `inf`。
+- 查询 IPC `field_query`：`kind=summary` 回 MIN / MAX / P50 / P90 / P95 / P99；`quantile` / `cdf` 按输入逐项查询。结果用明文字符串；空结构 RESP3 `null`、RESP2 `nan` 都收成 `nan`，界面显示 `-`。
+- 界面：主区上方常用分位，下方可切分位 / 数值查询。空结构显示空状态，隐藏底栏编码选择。INFO 点开现有键信息弹框。
+- 长度取 `TDIGEST.INFO` 的 `Observations`；旧模块没有该字段时用 Merged weight + Unmerged weight。
+- 写入：`TDIGEST.ADD`，可一次多个数值。`TDIGEST.RESET` 放详情「更多」，需确认。
+- 新建键：`TDIGEST.CREATE`，compression 可选，默认 100。数值可留空。Valkey 连接不显示入口。
 
 ### 41.7 迁移与导出
 

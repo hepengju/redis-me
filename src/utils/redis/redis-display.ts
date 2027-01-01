@@ -87,7 +87,16 @@ const KEY_TYPES: {
     noCommand: true,
     redisOnly: true,
   },
-  { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'info' },
+  {
+    short: 'D',
+    label: 'TDigest',
+    ipc: 'tdigest',
+    raw: 'TDIS-TYPE',
+    color: 'info',
+    view: true,
+    noCommand: true,
+    redisOnly: true,
+  },
   {
     short: 'R',
     label: 'Trie',

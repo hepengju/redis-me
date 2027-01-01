@@ -6,7 +6,7 @@
 use crate::model::*;
 use crate::support::error::AppError;
 use crate::support::util::{
-    AnyResult, format_bytes, redis_value_to_bulk_bytes, redis_value_to_string,
+    format_bytes, redis_value_to_bulk_bytes, redis_value_to_string, AnyResult,
 };
 use anyhow::bail;
 use log::info;
@@ -114,12 +114,20 @@ pub fn is_cms_value_type(t: &ValueType) -> bool {
     matches!(t, ValueType::CountMin)
 }
 
-/// 列不出成员、主区走 INFO + 按元素查询的类型。
-pub fn is_sketch_value_type(t: &ValueType) -> bool {
-    is_bloom_value_type(t) || is_cuckoo_value_type(t) || is_cms_value_type(t)
+/// TDigest：列不出观测值，查 MIN / MAX / 分位 / CDF。
+pub fn is_tdigest_value_type(t: &ValueType) -> bool {
+    matches!(t, ValueType::TDigest)
 }
 
-/// 没有内容视图的类型：除 TopK / Trie / Bloom 家族 / CMS 外的模块类型，以及 redis-rs 不认识的模块名。
+/// 列不出成员、主区走 INFO + 查询的类型。
+pub fn is_sketch_value_type(t: &ValueType) -> bool {
+    is_bloom_value_type(t)
+        || is_cuckoo_value_type(t)
+        || is_cms_value_type(t)
+        || is_tdigest_value_type(t)
+}
+
+/// 没有内容视图的类型：除 TopK / Trie / Bloom 家族 / CMS / TDigest 外的模块类型，以及 redis-rs 不认识的模块名。
 /// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
 /// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
@@ -496,6 +504,42 @@ pub fn parse_i64_list(raw: Value) -> AnyResult<Vec<i64>> {
     arr.into_iter().map(parse_redis_i64).collect()
 }
 
+/// TDigest 数值回复转明文。RESP2 是字符串，RESP3 是 Double；空结构 RESP2 为 `nan`，RESP3 为 null。
+pub fn parse_tdigest_number(value: Value) -> AnyResult<String> {
+    match value {
+        Value::Nil => Ok("nan".into()),
+        Value::Double(v) => Ok(format_tdigest_f64(v)),
+        Value::Int(v) => Ok(v.to_string()),
+        Value::BulkString(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Value::SimpleString(text) => Ok(text),
+        other => bail!(AppError::Internal {
+            message: format!("unexpected tdigest number: {:?}", other)
+        }),
+    }
+}
+
+/// `TDIGEST.QUANTILE` / `CDF` 数组，或 `MIN` / `MAX` 单值。
+pub fn parse_tdigest_number_list(raw: Value) -> AnyResult<Vec<String>> {
+    match raw {
+        Value::Array(arr) => arr.into_iter().map(parse_tdigest_number).collect(),
+        other => Ok(vec![parse_tdigest_number(other)?]),
+    }
+}
+
+fn format_tdigest_f64(value: f64) -> String {
+    if value.is_nan() {
+        "nan".into()
+    } else if value.is_infinite() {
+        if value.is_sign_positive() {
+            "inf".into()
+        } else {
+            "-inf".into()
+        }
+    } else {
+        value.to_string()
+    }
+}
+
 /// 整数回复：`CF.COUNT` 为单个整数；偶发 BulkString 也能收。
 pub fn parse_redis_i64(value: Value) -> AnyResult<i64> {
     match value {
@@ -539,6 +583,16 @@ pub fn parse_topk_list(raw: Value, format: &BytesFormat) -> AnyResult<Vec<RedisT
 /// 从 `TS.INFO` 扁平键值中取 `totalSamples`；解析失败返回 None
 pub fn ts_info_total_samples(raw: &Value) -> Option<u64> {
     info_u64_field(raw, "totalSamples")
+}
+
+/// TDigest 观测数。优先 `Observations`；旧模块没有时用 Merged weight + Unmerged weight。
+pub fn tdigest_observations(raw: &Value) -> Option<u64> {
+    if let Some(n) = info_u64_field(raw, "Observations") {
+        return Some(n);
+    }
+    let merged = info_u64_field(raw, "Merged weight")?;
+    let unmerged = info_u64_field(raw, "Unmerged weight")?;
+    Some(merged.saturating_add(unmerged))
 }
 
 /// 从 INFO 类回复（扁平键值或 Map）中取一个整数字段，字段名忽略大小写
@@ -725,7 +779,9 @@ mod tests {
         assert!(is_cuckoo_value_type(&to_key_type("cuckoo")));
         assert!(is_cms_value_type(&to_key_type("cms")));
         assert!(is_sketch_value_type(&to_key_type("bloom")));
-        assert!(is_opaque_value_type(&to_key_type("tdigest")));
+        assert!(!is_opaque_value_type(&to_key_type("tdigest")));
+        assert!(is_tdigest_value_type(&to_key_type("tdigest")));
+        assert!(is_sketch_value_type(&to_key_type("tdigest")));
         assert!(is_opaque_value_type(&ValueType::Unknown(
             "some-module".into()
         )));
@@ -808,11 +864,9 @@ mod tests {
     /// FT.SUGGET 三元组：RESP2 分数是字符串，RESP3 是 Double；nil payload 为空串。
     #[test]
     fn trie_sugget_triples() {
-        assert!(
-            parse_trie_sugget(Value::Array(vec![]), &BytesFormat::UTF8)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(parse_trie_sugget(Value::Array(vec![]), &BytesFormat::UTF8)
+            .unwrap()
+            .is_empty());
         let resp2 = Value::Array(vec![
             Value::BulkString(b"alice".to_vec()),
             Value::BulkString(b"0.45".to_vec()),
@@ -873,14 +927,64 @@ mod tests {
         assert!(parse_i64_list(Value::Int(1)).is_err());
     }
 
+    /// TDigest 数值：RESP2 字符串、RESP3 Double / null，空结构统一成 nan。
+    #[test]
+    fn tdigest_number_plain() {
+        assert_eq!(
+            parse_tdigest_number_list(Value::Array(vec![
+                Value::BulkString(b"1".to_vec()),
+                Value::BulkString(b"nan".to_vec()),
+                Value::BulkString(b"inf".to_vec()),
+            ]))
+            .unwrap(),
+            ["1", "nan", "inf"]
+        );
+        assert_eq!(
+            parse_tdigest_number_list(Value::Array(vec![
+                Value::Double(0.125),
+                Value::Nil,
+                Value::Double(f64::INFINITY),
+            ]))
+            .unwrap(),
+            ["0.125", "nan", "inf"]
+        );
+        assert_eq!(parse_tdigest_number(Value::Int(9)).unwrap(), "9");
+        assert_eq!(
+            parse_tdigest_number_list(Value::Double(1.0)).unwrap(),
+            ["1"]
+        );
+        assert_eq!(
+            parse_tdigest_number(Value::Double(f64::NEG_INFINITY)).unwrap(),
+            "-inf"
+        );
+    }
+
+    /// Observations 优先；旧模块没有该字段时用 Merged weight + Unmerged weight。
+    #[test]
+    fn tdigest_observations_from_info() {
+        let with_obs = Value::Array(vec![
+            Value::BulkString(b"Compression".to_vec()),
+            Value::Int(100),
+            Value::BulkString(b"Observations".to_vec()),
+            Value::Int(4),
+        ]);
+        assert_eq!(tdigest_observations(&with_obs), Some(4));
+        let fallback = Value::Array(vec![
+            Value::BulkString(b"Merged weight".to_vec()),
+            Value::Int(3),
+            Value::BulkString(b"Unmerged weight".to_vec()),
+            Value::Int(1),
+        ]);
+        assert_eq!(tdigest_observations(&fallback), Some(4));
+        assert_eq!(tdigest_observations(&Value::Array(vec![])), None);
+    }
+
     /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。
     #[test]
     fn topk_list_pairs() {
-        assert!(
-            parse_topk_list(Value::Array(vec![]), &BytesFormat::UTF8)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(parse_topk_list(Value::Array(vec![]), &BytesFormat::UTF8)
+            .unwrap()
+            .is_empty());
         let raw = Value::Array(vec![
             Value::BulkString(b"a".to_vec()),
             Value::Int(9),

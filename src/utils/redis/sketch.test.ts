@@ -6,12 +6,18 @@ import {
   CMS_DEFAULT_DEPTH,
   CMS_DEFAULT_WIDTH,
   CUCKOO_DEFAULT_CAPACITY,
+  formatTdigestDisplay,
   isCmsType,
   isCuckooType,
   isSketchType,
+  isTdigestType,
+  parseTdigestQuery,
+  TDIGEST_DEFAULT_COMPRESSION,
   validateCmsDim,
   validateCmsItems,
   validateCuckooCapacity,
+  validateTdigestCompression,
+  validateTdigestItems,
 } from './sketch'
 
 describe('Sketch 类型', () => {
@@ -21,6 +27,8 @@ describe('Sketch 类型', () => {
     expect(isSketchType('cuckoo')).toBe(true)
     expect(isSketchType('cms')).toBe(true)
     expect(isSketchType('topk')).toBe(false)
+    expect(isSketchType('tdigest')).toBe(false)
+    expect(isTdigestType('tdigest')).toBe(true)
     expect(isCuckooType('cuckoo')).toBe(true)
     expect(isCmsType('cms')).toBe(true)
   })
@@ -53,5 +61,38 @@ describe('validateCmsItems', () => {
     expect(validateCmsItems([item('')])).toBe('required')
     expect(validateCmsItems([item(value, 0)])).toBe('increment')
     expect(validateCmsItems([item(value, 1.5)])).toBe('increment')
+  })
+})
+
+describe('TDigest 新建与查询', () => {
+  it('compression 可空，填写须为正整数', () => {
+    expect(validateTdigestCompression(null)).toBeNull()
+    expect(validateTdigestCompression(TDIGEST_DEFAULT_COMPRESSION)).toBeNull()
+    expect(validateTdigestCompression(0)).toBe('compression')
+    expect(validateTdigestCompression(1.5)).toBe('compression')
+  })
+
+  it('观测值须为有限数字；新建可留空', () => {
+    expect(validateTdigestItems([{ value: '' }], true)).toBeNull()
+    expect(validateTdigestItems([{ value: '1' }, { value: ' 9.5 ' }], false)).toBeNull()
+    expect(validateTdigestItems([{ value: '' }], false)).toBe('required')
+    expect(validateTdigestItems([{ value: 'a' }], false)).toBe('number')
+    expect(validateTdigestItems([{ value: 'Infinity' }], false)).toBe('number')
+  })
+
+  it('分位须在 0～1；数值查询只要求是数字', () => {
+    expect(parseTdigestQuery('0.5, 0.9', 'quantile')).toEqual({ items: ['0.5', '0.9'] })
+    expect(parseTdigestQuery('1.5', 'quantile')).toEqual({ error: 'quantile' })
+    expect(parseTdigestQuery('9 10', 'cdf')).toEqual({ items: ['9', '10'] })
+    expect(parseTdigestQuery('', 'cdf')).toEqual({ error: 'required' })
+    expect(parseTdigestQuery('x', 'cdf')).toEqual({ error: 'number' })
+  })
+
+  it('空结构 nan 显示为 -', () => {
+    expect(formatTdigestDisplay('nan')).toBe('-')
+    expect(formatTdigestDisplay('NaN')).toBe('-')
+    expect(formatTdigestDisplay('')).toBe('-')
+    expect(formatTdigestDisplay('9')).toBe('9')
+    expect(formatTdigestDisplay('inf')).toBe('inf')
   })
 })

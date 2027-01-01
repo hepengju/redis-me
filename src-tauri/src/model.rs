@@ -789,6 +789,10 @@ api_model!(RedisFieldAdd {
     #[serde(default)]
     cms_depth: Option<u64>,
 
+    /// TDigest 新建键：`TDIGEST.CREATE` 的 compression；空则用服务端默认 100
+    #[serde(default)]
+    tdigest_compression: Option<u64>,
+
     field_value_list: Vec<RedisFieldValue>,
 
     stream_id: String, // stream
@@ -826,19 +830,25 @@ api_model!(RedisKeyInfoItem {
 // 按元素查询（Bloom BF.MEXISTS；Cuckoo CF.MEXISTS + CF.COUNT；CMS CMS.QUERY）
 api_model!(RedisFieldQuery {
     key: RedisKey,
-    /// 元素 wire，与 fieldScan 行 value 一致
+    /// 元素 wire，与 fieldScan 行 value 一致。TDigest 的分位和数值走明文
     items: Vec<String>,
     val_fmt: Option<BytesFormat>,
+    /// TDigest：`summary` / `quantile` / `cdf`。其他类型忽略
+    #[serde(default)]
+    kind: Option<String>,
 });
 
-// 查询结果一行。Bloom 的 count 恒为 None；Cuckoo 填估算次数
+// 查询结果一行。Bloom 的 count 恒为 None；Cuckoo 填估算次数；TDigest 填 result 明文
 api_model!(RedisFieldQueryItem {
-    /// 元素 wire，与入参 items 对应
+    /// 元素 wire，与入参 items 对应。TDigest summary 用 min / max / p50 等键
     value: String,
     /// Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0
     exists: bool,
     /// 估算计数；Bloom 没有计数时为 None
     count: Option<i64>,
+    /// TDigest 的 MIN / MAX / QUANTILE / CDF 明文；空结构为 nan。其他类型为 None
+    #[serde(default)]
+    result: Option<String>,
 });
 
 // Vector Set：按元素读写 attrs（VGETATTR / VSETATTR；不随 VRANGE）

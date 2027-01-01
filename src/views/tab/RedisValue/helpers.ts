@@ -4,10 +4,10 @@ import dayjs from 'dayjs'
 import i18n from '@/locales'
 import type { FieldScanResult } from '@/types/tauri-specta'
 import { meHumanSeconds } from '@/utils/app/util'
-import { isSketchType } from '@/utils/redis/sketch'
+import { isSketchType, isTdigestType } from '@/utils/redis/sketch'
 import { formatUtcOffset, meTtlAlignAt, meTtlFromAt, meTtlToAt } from '@/utils/redis/ttl'
 
-export { isSketchType }
+export { isSketchType, isTdigestType }
 
 const t = i18n.global.t
 
@@ -272,14 +272,20 @@ export function supportsFieldRowRefresh(type: string | undefined) {
   )
 }
 
-// 行可编辑（Stream / TopK / Trie / sketch 只能查看；Trie 读不回原始分数，不能预填）
+// 行可编辑（Stream / TopK / Trie / sketch / TDigest 只能查看；Trie 读不回原始分数，不能预填）
 export function supportsFieldEdit(type: string | undefined) {
-  return type !== 'stream' && type !== 'topk' && type !== 'trie' && !isSketchType(type)
+  return (
+    type !== 'stream' &&
+    type !== 'topk' &&
+    type !== 'trie' &&
+    !isSketchType(type) &&
+    !isTdigestType(type)
+  )
 }
 
-// 行可删除（TopK / Bloom / CMS 没有按元素删除；Cuckoo 的 CF.DEL 在查询记录上，不走主表）
+// 行可删除（TopK / Bloom / CMS / TDigest 没有按元素删除；Cuckoo 的 CF.DEL 在查询记录上，不走主表）
 export function supportsFieldDelete(type: string | undefined) {
-  return type !== 'topk' && !isSketchType(type)
+  return type !== 'topk' && !isSketchType(type) && !isTdigestType(type)
 }
 
 // 走 key_info 的类型 → INFO 命令名，与后端 info.rs 的 key_info_cmd 一致
@@ -292,6 +298,7 @@ export const KEY_INFO_COMMAND: Record<string, string> = {
   bloomfltr: 'BF.INFO',
   cuckoo: 'CF.INFO',
   cms: 'CMS.INFO',
+  tdigest: 'TDIGEST.INFO',
 }
 
 // string / json：仅 JSON 编辑器，无表格/字段扫描

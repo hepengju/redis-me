@@ -729,6 +729,8 @@ export type RedisFieldAdd_Deserialize = {
 	cmsWidth?: number | null,
 	/**  CMS 新建键：`CMS.INITBYDIM` 的 depth，须为正整数 */
 	cmsDepth?: number | null,
+	/**  TDigest 新建键：`TDIGEST.CREATE` 的 compression；空则用服务端默认 100 */
+	tdigestCompression?: number | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -769,6 +771,8 @@ export type RedisFieldAdd_Serialize = {
 	cmsWidth: number | null,
 	/**  CMS 新建键：`CMS.INITBYDIM` 的 depth，须为正整数 */
 	cmsDepth: number | null,
+	/**  TDigest 新建键：`TDIGEST.CREATE` 的 compression；空则用服务端默认 100 */
+	tdigestCompression: number | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -846,35 +850,43 @@ export type RedisFieldQuery = RedisFieldQuery_Serialize | RedisFieldQuery_Deseri
 export type RedisFieldQueryItem = RedisFieldQueryItem_Serialize | RedisFieldQueryItem_Deserialize;
 
 export type RedisFieldQueryItem_Deserialize = {
-	/**  元素 wire，与入参 items 对应 */
+	/**  元素 wire，与入参 items 对应。TDigest summary 用 min / max / p50 等键 */
 	value: string,
 	/**  Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0 */
 	exists: boolean,
 	/**  估算计数；Bloom 没有计数时为 None */
 	count?: number | null,
+	/**  TDigest 的 MIN / MAX / QUANTILE / CDF 明文；空结构为 nan。其他类型为 None */
+	result?: string | null,
 };
 
 export type RedisFieldQueryItem_Serialize = {
-	/**  元素 wire，与入参 items 对应 */
+	/**  元素 wire，与入参 items 对应。TDigest summary 用 min / max / p50 等键 */
 	value: string,
 	/**  Bloom / Cuckoo：可能存在 / 不存在。CMS：计数大于 0 */
 	exists: boolean,
 	/**  估算计数；Bloom 没有计数时为 None */
 	count: number | null,
+	/**  TDigest 的 MIN / MAX / QUANTILE / CDF 明文；空结构为 nan。其他类型为 None */
+	result: string | null,
 };
 
 export type RedisFieldQuery_Deserialize = {
 	key: RedisKey_Deserialize,
-	/**  元素 wire，与 fieldScan 行 value 一致 */
+	/**  元素 wire，与 fieldScan 行 value 一致。TDigest 的分位和数值走明文 */
 	items: string[],
 	valFmt?: BytesFormat | null,
+	/**  TDigest：`summary` / `quantile` / `cdf`。其他类型忽略 */
+	kind?: string | null,
 };
 
 export type RedisFieldQuery_Serialize = {
 	key: RedisKey_Serialize,
-	/**  元素 wire，与 fieldScan 行 value 一致 */
+	/**  元素 wire，与 fieldScan 行 value 一致。TDigest 的分位和数值走明文 */
 	items: string[],
 	valFmt: BytesFormat | null,
+	/**  TDigest：`summary` / `quantile` / `cdf`。其他类型忽略 */
+	kind: string | null,
 };
 
 export type RedisFieldSet = RedisFieldSet_Serialize | RedisFieldSet_Deserialize;

@@ -1002,7 +1002,7 @@ fn field_scan_0_get(
             cc.finished = true;
             Some(serde_json::to_value(items)?)
         }
-        // Bloom / Cuckoo / CMS 列不出成员；其余无内容视图的类型也回空数组。长度稍后取 INFO
+        // Bloom / Cuckoo / CMS / TDigest 列不出成员；其余无内容视图的类型也回空数组。长度稍后取 INFO
         _ if is_sketch_value_type(&key_type) || is_opaque_value_type(&key_type) => {
             cc.finished = true;
             Some(serde_json::json!([]))
@@ -1150,6 +1150,11 @@ fn resolve_field_scan_length(
             t if is_cms_value_type(t) => {
                 let raw: Value = redis::cmd("CMS.INFO").arg(key).query(conn)?;
                 info_u64_field(&raw, "count").unwrap_or(field_byte_len as u64) as usize
+            }
+            // TDigest：Observations；旧模块没有该字段时用 Merged weight + Unmerged weight
+            t if is_tdigest_value_type(t) => {
+                let raw: Value = redis::cmd("TDIGEST.INFO").arg(key).query(conn)?;
+                tdigest_observations(&raw).unwrap_or(field_byte_len as u64) as usize
             }
             _ => field_byte_len,
         }

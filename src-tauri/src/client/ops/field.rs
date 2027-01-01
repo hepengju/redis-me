@@ -6,8 +6,8 @@ use crate::client::ops::field_scan::{
 };
 use crate::model::*;
 use crate::support::convert::{
-    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type, parse_array_index,
-    parse_redis_flag, to_key_type,
+    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type,
+    is_tdigest_value_type, parse_array_index, parse_redis_flag, to_key_type,
 };
 use crate::support::error::AppError;
 use crate::support::util::*;
@@ -252,6 +252,16 @@ pub fn field_add0(
                 param.cms_depth,
                 &fv_list,
                 &val_fmt,
+            )?;
+        }
+        // TDigest：必须先 TDIGEST.CREATE；ADD 不会自动建键。数值明文
+        t if is_tdigest_value_type(&t) => {
+            tdigest_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.tdigest_compression,
+                &fv_list,
             )?;
         }
         _ => {
@@ -650,6 +660,10 @@ pub fn field_del0(mut conn: MutexGuard<impl Commands>, param: RedisFieldDel) -> 
             let raw: Value = redis::cmd("CF.DEL").arg(&key).arg(item).query(&mut conn)?;
             let _: bool = parse_redis_flag(raw)?;
         }
+        // TDigest 没有按元素删除，field_del 走整体 RESET
+        t if is_tdigest_value_type(&t) => {
+            let _: () = redis::cmd("TDIGEST.RESET").arg(&key).query(&mut conn)?;
+        }
         _ => {
             handle_other_value_type(&key_type, &key)?;
         }
@@ -978,6 +992,75 @@ fn cms_incr_cmd(
     }
     if n == 0 {
         bail!("cms element is required");
+    }
+    Ok(cmd)
+}
+
+/// 写入 TDigest。观测值是明文数字。
+/// `create` 时先 `TDIGEST.CREATE`，compression 可空；元素可空。`TDIGEST.ADD` 不会自动建键。
+fn tdigest_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    compression: Option<u64>,
+    fields: &[RedisFieldValue],
+) -> AnyResult<()> {
+    let values = tdigest_values(fields)?;
+    if !create {
+        if values.is_empty() {
+            bail!("tdigest value is required");
+        }
+        let _: Value = tdigest_add_cmd(key, &values)?.query(conn)?;
+        return Ok(());
+    }
+    if let Some(compression) = compression
+        && compression == 0
+    {
+        bail!("tdigest compression must be positive");
+    }
+    let add = if values.is_empty() {
+        None
+    } else {
+        Some(tdigest_add_cmd(key, &values)?)
+    };
+    let mut create_cmd = redis::cmd("TDIGEST.CREATE");
+    create_cmd.arg(key);
+    if let Some(compression) = compression {
+        create_cmd.arg("COMPRESSION").arg(compression);
+    }
+    let _: () = create_cmd.query(conn)?;
+    if let Some(add) = add
+        && let Err(e) = add.query::<Value>(conn)
+    {
+        let _: redis::RedisResult<()> = conn.del(key);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+fn tdigest_values(fields: &[RedisFieldValue]) -> AnyResult<Vec<String>> {
+    let mut values = Vec::new();
+    for field in fields {
+        let text = field.field_value.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let _: f64 = text
+            .parse()
+            .map_err(|_| anyhow::anyhow!("tdigest value must be a number"))?;
+        values.push(text.to_string());
+    }
+    Ok(values)
+}
+
+fn tdigest_add_cmd(key: &RedisKey, values: &[String]) -> AnyResult<redis::Cmd> {
+    if values.is_empty() {
+        bail!("tdigest value is required");
+    }
+    let mut cmd = redis::cmd("TDIGEST.ADD");
+    cmd.arg(key);
+    for value in values {
+        cmd.arg(value);
     }
     Ok(cmd)
 }
