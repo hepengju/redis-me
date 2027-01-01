@@ -5,6 +5,7 @@ pub mod cmd;
 pub mod exp;
 pub mod field;
 pub mod field_scan;
+pub mod field_write;
 pub mod imp;
 pub mod info;
 pub mod key;
