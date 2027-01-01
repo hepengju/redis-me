@@ -129,7 +129,6 @@ import {
   type ValueTableRow,
 } from './helpers'
 import { usePathHashNav } from './pathhash-nav'
-import PathHashNav from './PathHashNav.vue'
 import PathHashPrefixes from './PathHashPrefixes.vue'
 import SketchDetail from './SketchDetail.vue'
 import { buildValueColumns, fieldScanValueForJsonView as mapFieldScanJsonView } from './table-view'
@@ -141,7 +140,9 @@ import TableTsChart from './TableTsChart.vue'
 import TableVSim from './TableVSim.vue'
 import TableZsetRange from './TableZsetRange.vue'
 import TdigestDetail from './TdigestDetail.vue'
+import ValueRowActions from './ValueRowActions.vue'
 import ValueShortcut from './ValueShortcut.vue'
+import ValueTableToolbar from './ValueTableToolbar.vue'
 // #endregion
 
 // 键值详情页：fieldScan 拉取（IPC 恒 base64）→ 前端按数据编码展示 → set / field* 写回。
@@ -235,25 +236,6 @@ const showScanControl = computed(() => {
   if (!supportsTableView(redisValue.value?.type)) return false
   return scanPaused.value || (loading.value && scanBatchCount.value >= SCAN_CONTROL_MIN_BATCHES)
 })
-const showFieldExactCheckbox = computed(() => supportsFieldServerScan(redisValue.value?.type))
-// Array / VectorSet 无服务端 MATCH：输入框仅本地过滤；精确勾选走 ARGET / VISMEMBER
-const fieldScanInputPlaceholder = computed(() => {
-  if (trieType.value) return t('redisValue.triePrefixPlaceholder')
-  if (pathhashPathList.value) return t('redisValue.pathhashPrefixPlaceholder')
-  return listType.value ||
-    streamType.value ||
-    arrayType.value ||
-    vectorsetType.value ||
-    topkType.value
-    ? t('redisValue.listStreamFilterPlaceholder')
-    : t('redisValue.fieldScanPlaceholder')
-})
-const fieldExactSearchTip = computed(() => {
-  if (arrayType.value) return t('redisValue.fieldExactSearchArray')
-  if (vectorsetType.value) return t('redisValue.fieldExactSearchVectorSet')
-  if (pathhashType.value) return t('redisValue.fieldExactSearchPathHash')
-  return t('redisValue.fieldExactSearch')
-})
 const scanToggleTip = computed(() =>
   loading.value ? t('keyMain.pauseScan') : t('keyMain.resumeScan'),
 )
@@ -273,10 +255,6 @@ const showMore = ref(false) // 手动控制，避免 cursor 变化导致按钮�
 
 // VectorSet 浏览模式：随机采样（默认，全版本支持）/ 范围查询（需 ≥ 8.4，不支持时报错提示）
 const vectorsetSample = ref(true)
-const vectorsetBrowseOptions = computed(() => [
-  { label: t('redisValue.vectorsetSample'), value: true },
-  { label: t('redisValue.vectorsetRange'), value: false },
-])
 
 // STRING 大值截断预览
 const VALUE_BYTE_LIMIT = computed(
@@ -2423,249 +2401,59 @@ onUnmounted(() => {
             :closable="false"
             :title="t('redisValue.trieTruncated')"
             style="margin-bottom: 8px" />
-          <div class="me-flex table-toolbar">
-            <!-- TimeSeries：去掉本地过滤，工具栏留给时间/数值区间 -->
-            <el-input
-              v-if="!timeseriesType"
-              v-model="fieldKeyword"
-              :placeholder="fieldScanInputPlaceholder"
-              :readonly="loading"
-              clearable
-              class="field-scan-input"
-              @keyup.enter="onFieldSearch"
-              @clear="(trieType || pathhashType) && onFieldSearch()">
-              <!-- 精确勾选在左侧，查询在右侧，与键区一致 -->
-              <template v-if="showFieldExactCheckbox" #prefix>
-                <el-tooltip
-                  :content="fieldExactSearchTip"
-                  placement="bottom"
-                  raw-content
-                  :show-after="1000">
-                  <el-checkbox size="small" v-model="fieldExact" class="suffix-exact-checkbox" />
-                </el-tooltip>
-              </template>
-              <template #suffix>
-                <div class="keyword-suffix">
-                  <me-scan-control
-                    v-if="showScanControl"
-                    :percentage="scanProgress"
-                    :loading="loading"
-                    :tip="scanToggleTip"
-                    @click="onFieldScanAction" />
-                  <me-icon
-                    icon="me-icon-search"
-                    class="suffix-icon-btn"
-                    @click.stop="onFieldSearch" />
-                </div>
-              </template>
-            </el-input>
-
-            <div v-if="trieType" class="list-range-inputs">
-              <el-checkbox v-model="trieFuzzy" @change="onTrieFuzzyChange">
-                {{ t('redisValue.trieFuzzy') }}
-              </el-checkbox>
-              <el-input-number
-                v-model="trieMax"
-                :min="1"
-                :precision="0"
-                :controls="false"
-                :placeholder="t('redisValue.trieMax')"
-                style="width: 88px"
-                @change="onTrieMaxChange"
-                @keyup.enter="onTrieMaxChange" />
-            </div>
-
-            <div v-if="streamType" class="stream-range-inputs">
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="meta.minId"
-                placeholder="MinId"
-                clearable />
-              <span class="stream-range-sep">-</span>
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="meta.maxId"
-                placeholder="MaxId"
-                clearable />
-            </div>
-
-            <div v-if="listType || arrayType" class="list-range-inputs">
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="listIndexMin"
-                :placeholder="t('redisValue.listIndexMin')"
-                clearable />
-              <span class="list-range-sep">-</span>
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="listIndexMax"
-                :placeholder="t('redisValue.listIndexMax')"
-                clearable />
-            </div>
-
-            <div v-if="zsetType" class="list-range-inputs">
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="zsetScoreMin"
-                :placeholder="t('redisValue.zsetScoreMin')"
-                clearable />
-              <span class="list-range-sep">-</span>
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="zsetScoreMax"
-                :placeholder="t('redisValue.zsetScoreMax')"
-                clearable />
-            </div>
-
-            <!-- TimeSeries：时间戳 + 数值区间常显（无本地过滤） -->
-            <div v-if="timeseriesType" class="list-range-inputs">
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="tsMin"
-                :placeholder="t('redisValue.tsMin')"
-                clearable />
-              <span class="list-range-sep">~</span>
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="tsMax"
-                :placeholder="t('redisValue.tsMax')"
-                clearable />
-            </div>
-            <div v-if="timeseriesType" class="list-range-inputs">
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="tsMinValue"
-                :placeholder="t('redisValue.tsMinValue')"
-                clearable />
-              <span class="list-range-sep">~</span>
-              <el-input
-                @keyup.enter="restartFieldScan()"
-                v-model.trim="tsMaxValue"
-                :placeholder="t('redisValue.tsMaxValue')"
-                clearable />
-            </div>
-
-            <PathHashNav
-              section="browse"
-              :in-path="pathhashInPath"
-              :path-text="
-                pathhashSelected ? wireDisplay(pathhashSelected) : t('redisValue.pathhashEmptyPath')
-              "
-              :show-prefixes="pathhashType"
-              @back="leavePathhashPath" />
-
-            <!-- 右侧更多+插入行 -->
-            <div class="table-toolbar-actions">
-              <PathHashNav
-                section="prefixes"
-                :in-path="pathhashInPath"
-                path-text=""
-                :show-prefixes="pathhashType"
-                @prefixes="pathhashNav.openPrefixes" />
-              <!-- VectorSet 浏览模式：随机采样 / 范围查询 -->
-              <el-segmented
-                v-if="vectorsetType"
-                v-model="vectorsetSample"
-                style="margin-left: 10px"
-                :options="vectorsetBrowseOptions"
-                @change="onVectorsetBrowseChange" />
-              <me-button
-                v-if="showHashFieldTtlOption"
-                icon="el-icon-clock"
-                :type="scanHashFieldTtl ? 'primary' : 'default'"
-                style="margin-left: 10px"
-                @click="toggleHashFieldTtl">
-                HTTL
-              </me-button>
-              <el-button
-                v-if="streamType"
-                :icon="streamDescAsc ? 'el-icon-sort-up' : 'el-icon-sort-down'"
-                @click="toggleStreamSortOrder"
-                style="margin-left: 10px">
-                {{ streamDescAsc ? t('redisValue.listSortAsc') : t('redisValue.listSortDesc') }}
-              </el-button>
-              <el-button
-                v-if="timeseriesType"
-                :icon="tsDescAsc ? 'el-icon-sort-up' : 'el-icon-sort-down'"
-                @click="toggleTsSortOrder"
-                style="margin-left: 10px">
-                {{ tsDescAsc ? t('redisValue.listSortAsc') : t('redisValue.listSortDesc') }}
-              </el-button>
-              <el-button
-                icon="el-icon-grid"
-                @click="showGroups"
-                style="margin-left: 10px"
-                v-if="streamType">
-                Groups
-              </el-button>
-              <el-button
-                v-if="hashType"
-                icon="el-icon-key"
-                @click="showAllHashKeys"
-                style="margin-left: 10px">
-                {{ t('redisValue.allHashKeys') }}
-              </el-button>
-              <el-button
-                v-if="hashType"
-                icon="el-icon-document"
-                @click="showAllHashValues"
-                style="margin-left: 10px">
-                {{ t('redisValue.allHashValues') }}
-              </el-button>
-              <el-button
-                v-if="listType"
-                :icon="listDescAsc ? 'el-icon-sort-up' : 'el-icon-sort-down'"
-                @click="toggleListSortOrder"
-                style="margin-left: 10px">
-                {{ listDescAsc ? t('redisValue.listSortAsc') : t('redisValue.listSortDesc') }}
-              </el-button>
-              <me-button
-                v-if="zsetType"
-                icon="me-icon-rank"
-                @click="showZsetRange"
-                style="margin-left: 10px">
-                {{ t('redisValue.zsetRange') }}
-              </me-button>
-              <me-button
-                v-if="arrayType"
-                icon="me-icon-rank"
-                @click="showArLastItems"
-                style="margin-left: 10px">
-                {{ t('redisValue.arLastItems') }}
-              </me-button>
-              <el-dropdown
-                v-if="((listType || setType || zsetType) && canEdit) || keyInfoCommand"
-                placement="bottom-end"
-                @command="onPopCommand"
-                style="margin-left: 10px">
-                <el-button icon="el-icon-arrow-down">
-                  {{ t('redisValue.fieldCommands') }}
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-if="listType" command="LPOP">LPOP</el-dropdown-item>
-                    <el-dropdown-item v-if="listType" command="RPOP">RPOP</el-dropdown-item>
-                    <el-dropdown-item v-if="setType" command="SPOP">SPOP</el-dropdown-item>
-                    <el-dropdown-item v-if="zsetType" command="ZPOPMIN">ZPOPMIN</el-dropdown-item>
-                    <el-dropdown-item v-if="zsetType" command="ZPOPMAX">ZPOPMAX</el-dropdown-item>
-                    <el-dropdown-item v-if="keyInfoCommand" command="KEYINFO">{{
-                      keyInfoCommand
-                    }}</el-dropdown-item>
-                    <el-dropdown-item v-if="timeseriesType" command="TSCHART">{{
-                      t('redisValue.tsChartTitle')
-                    }}</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-              <el-button
-                v-if="canEdit"
-                icon="el-icon-plus"
-                style="margin-left: 10px"
-                @click="fieldAdd">
-                {{ t('redisValue.insertRow') }}
-              </el-button>
-            </div>
-          </div>
+          <ValueTableToolbar
+            :type="redisValue.type"
+            :can-edit="canEdit"
+            :loading="loading"
+            :show-scan-control="showScanControl"
+            :scan-progress="scanProgress"
+            :scan-toggle-tip="scanToggleTip"
+            :show-hash-field-ttl="showHashFieldTtlOption"
+            :scan-hash-field-ttl="scanHashFieldTtl"
+            :key-info-command="keyInfoCommand"
+            :pathhash-in-path="pathhashInPath"
+            :pathhash-path-text="
+              pathhashSelected ? wireDisplay(pathhashSelected) : t('redisValue.pathhashEmptyPath')
+            "
+            :pathhash-path-list="pathhashPathList"
+            :pathhash-type="pathhashType"
+            :list-desc-asc="listDescAsc"
+            :stream-desc-asc="streamDescAsc"
+            :ts-desc-asc="tsDescAsc"
+            v-model:keyword="fieldKeyword"
+            v-model:exact="fieldExact"
+            v-model:trie-fuzzy="trieFuzzy"
+            v-model:trie-max="trieMax"
+            v-model:min-id="meta.minId"
+            v-model:max-id="meta.maxId"
+            v-model:list-index-min="listIndexMin"
+            v-model:list-index-max="listIndexMax"
+            v-model:zset-score-min="zsetScoreMin"
+            v-model:zset-score-max="zsetScoreMax"
+            v-model:ts-min="tsMin"
+            v-model:ts-max="tsMax"
+            v-model:ts-min-value="tsMinValue"
+            v-model:ts-max-value="tsMaxValue"
+            v-model:vectorset-sample="vectorsetSample"
+            @search="onFieldSearch"
+            @scan-action="onFieldScanAction"
+            @restart="restartFieldScan"
+            @trie-fuzzy-change="onTrieFuzzyChange"
+            @trie-max-change="onTrieMaxChange"
+            @pathhash-back="leavePathhashPath"
+            @pathhash-prefixes="pathhashNav.openPrefixes"
+            @toggle-hash-ttl="toggleHashFieldTtl"
+            @toggle-stream-sort="toggleStreamSortOrder"
+            @toggle-ts-sort="toggleTsSortOrder"
+            @toggle-list-sort="toggleListSortOrder"
+            @vectorset-browse-change="onVectorsetBrowseChange"
+            @groups="showGroups"
+            @hash-keys="showAllHashKeys"
+            @hash-values="showAllHashValues"
+            @zset-range="showZsetRange"
+            @ar-last-items="showArLastItems"
+            @pop-command="onPopCommand"
+            @insert="fieldAdd" />
           <div class="table-view">
             <!-- 类型或键变化时重建：滚动位置与排序回到初始 -->
             <!-- 溢出 tooltip 关闭：大值靠点行/双击进 FieldSet→me-code 查看（迁 MeTable 前即如此） -->
@@ -2755,146 +2543,19 @@ onUnmounted(() => {
 
               <!-- 操作 -->
               <template #cell-action="{ row, index }">
-                <!-- 图标数随只读/流类型变化：3 个两端对齐铺满、2 个均布，避免少量图标挤在一侧 -->
-                <div
-                  class="field-row-actions me-flex"
-                  :style="{
-                    justifyContent:
-                      canDeleteRow || vectorsetType ? 'space-between' : 'space-evenly',
-                  }">
-                  <me-icon
-                    v-if="pathhashPathList"
-                    :info="t('redisValue.pathhashEnterPath')"
-                    icon="el-icon-folder-opened"
-                    class="icon-btn"
-                    @click.stop="enterPathhashPath(String(row.key ?? ''))" />
-                  <me-icon
-                    v-else-if="canEditRow"
-                    :info="t('edit')"
-                    icon="el-icon-edit"
-                    class="icon-btn"
-                    @click.stop="openFieldPanel(row, index, false)" />
-                  <me-icon
-                    v-else-if="!pathhashPathList"
-                    :info="t('view')"
-                    icon="el-icon-view"
-                    class="icon-btn"
-                    @click.stop="openFieldPanel(row, index, true)" />
-                  <!-- VectorSet：以此元素 VSIM 查询 -->
-                  <me-icon
-                    v-if="vectorsetType"
-                    :info="t('redisValue.vSimTitle')"
-                    icon="me-icon-rank"
-                    class="icon-btn"
-                    @click.stop="showVSimWithElement(fieldRowDisplayValue(row))" />
-                  <!-- 删除（非 VectorSet 保持现有） -->
-                  <el-popconfirm
-                    v-if="canDeleteRow && !vectorsetType"
-                    :hide-after="0"
-                    :title="t('redisValue.deleteConfirm')"
-                    @confirm.stop="fieldDel(row)">
-                    <template #reference>
-                      <!-- 确认框在左侧弹出，提示改到上方，避免挡住确认按钮 -->
-                      <me-icon
-                        :info="t('delete')"
-                        icon="el-icon-delete"
-                        class="icon-btn"
-                        placement="top" />
-                    </template>
-                  </el-popconfirm>
-                  <el-dropdown
-                    trigger="hover"
-                    placement="bottom-end"
-                    @command="(cmd: string) => onFieldRowMoreCommand(cmd, row)">
-                    <me-icon icon="el-icon-more-filled" class="icon-btn" />
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item
-                          v-if="supportsFieldRowRefresh(redisValue.type) && !pathhashPathList"
-                          command="refreshRow">
-                          <me-icon
-                            icon="el-icon-refresh-right"
-                            :name="t('redisValue.refreshFieldRow')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item
-                          v-if="hashType || timeseriesType || pathhashType"
-                          command="copyKey">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="
-                              pathhashPathList
-                                ? t('fieldAdd.pathhashPath')
-                                : t('redisValue.copyKey')
-                            " />
-                        </el-dropdown-item>
-                        <el-dropdown-item
-                          v-if="pathhashPathList && canDeleteRow"
-                          command="pathhashSubpaths">
-                          <me-icon
-                            icon="el-icon-delete"
-                            :name="t('redisValue.pathhashDeleteSubpaths')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="listType || arrayType" command="copyIndex">
-                          <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyIndex')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="streamType" command="copyStreamId">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="t('redisValue.copyStreamId')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="!pathhashPathList" command="copyValue">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="
-                              vectorsetType || topkType
-                                ? t('redisValue.copyElement')
-                                : trieType
-                                  ? t('redisValue.copyTrieTerm')
-                                  : t('redisValue.copyValue')
-                            " />
-                        </el-dropdown-item>
-                        <!-- VectorSet：复制向量、复制属性（与列序一致） -->
-                        <el-dropdown-item v-if="vectorsetType" command="copyVector">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="t('redisValue.copyVector')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="vectorsetType" command="copyAttrs">
-                          <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyAttrs')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="zsetType || trieType" command="copyScore">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="
-                              trieType ? t('redisValue.copyTrieScore') : t('redisValue.copyScore')
-                            " />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="trieType" command="copyPayload">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="t('redisValue.copyTriePayload')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="topkType" command="copyCount">
-                          <me-icon
-                            icon="el-icon-document-copy"
-                            :name="t('redisValue.copyTopkCount')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="canCopyAsCommand" command="copyAsCommand">
-                          <me-icon
-                            icon="me-icon-copy-command"
-                            :name="t('redisValue.copyAsCommand')" />
-                        </el-dropdown-item>
-                        <el-dropdown-item v-if="zsetType" command="showZsetRank">
-                          <me-icon icon="me-icon-rank" :name="t('redisValue.showZsetRank')" />
-                        </el-dropdown-item>
-                        <!-- VectorSet：删除放最下面，避免误操作 -->
-                        <el-dropdown-item v-if="vectorsetType && canEdit" command="deleteElement">
-                          <me-icon icon="el-icon-delete" :name="t('delete')" />
-                        </el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                </div>
+                <ValueRowActions
+                  :type="redisValue.type"
+                  :can-edit="canEdit"
+                  :can-edit-row="canEditRow"
+                  :can-delete-row="canDeleteRow"
+                  :can-copy-as-command="canCopyAsCommand"
+                  :pathhash-path-list="pathhashPathList"
+                  @enter-path="enterPathhashPath(String(row.key ?? ''))"
+                  @edit="openFieldPanel(row, index, false)"
+                  @view="openFieldPanel(row, index, true)"
+                  @vsim="showVSimWithElement(fieldRowDisplayValue(row))"
+                  @delete="fieldDel(row)"
+                  @command="cmd => onFieldRowMoreCommand(cmd, row)" />
               </template>
             </me-table>
             <!-- 字段编辑 -->
@@ -3258,84 +2919,7 @@ onUnmounted(() => {
       }
     }
 
-    // 表格工具栏：扫描 / 范围 / 精确 / 更多
-    .table-toolbar {
-      width: 100%;
-      align-items: center;
-
-      .stream-range-inputs,
-      .list-range-inputs {
-        display: flex;
-        gap: 5px;
-        margin-left: 10px;
-        flex-shrink: 0;
-        align-items: center;
-
-        // TimeSeries 等无左侧关键词时，首组区间与表格左缘对齐
-        &:first-child {
-          margin-left: 0;
-        }
-
-        :deep(.el-input) {
-          width: 120px;
-        }
-      }
-
-      .list-range-sep,
-      .stream-range-sep {
-        color: var(--el-text-color-secondary);
-        flex-shrink: 0;
-      }
-
-      .table-toolbar-actions {
-        margin-left: auto;
-        display: flex;
-        align-items: center;
-        flex-shrink: 0;
-      }
-
-      .field-scan-input {
-        width: 250px;
-        flex-shrink: 0;
-
-        // 左侧精确勾选。内层再写 :deep() 时 Vue 不会改写，lightningcss 会当成非法伪类
-        :deep(.el-input__prefix .suffix-exact-checkbox) {
-          height: auto;
-
-          .el-checkbox__inner {
-            border-color: var(--el-text-color-secondary);
-            background-color: transparent;
-          }
-
-          &:hover .el-checkbox__inner {
-            border-color: var(--el-color-primary);
-          }
-
-          &.is-checked .el-checkbox__inner {
-            background-color: var(--el-color-primary);
-            border-color: var(--el-color-primary);
-          }
-        }
-
-        .keyword-suffix {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          margin-left: 6px;
-        }
-
-        .suffix-icon-btn {
-          cursor: pointer;
-          font-size: 16px;
-
-          &:hover {
-            opacity: 0.75;
-          }
-        }
-      }
-    }
-
-    // 表格：单元格省略 / 行操作 / 字段编辑浮层
+    // 表格：单元格省略 / 字段编辑浮层
     .table-view {
       margin-top: 10px;
       flex-grow: 1;
@@ -3349,17 +2933,11 @@ onUnmounted(() => {
         --me-row-bg: var(--el-color-warning-light-9);
       }
 
-      // 以下为本组件传给 MeTable 的插槽内容（序号列、行操作），属父作用域，直接写
+      // 以下为本组件传给 MeTable 的插槽内容（序号列），属父作用域，直接写
       .index-cell {
         display: flex;
         align-items: center;
         justify-content: center;
-      }
-
-      .field-row-actions {
-        .icon-btn {
-          font-size: 16px;
-        }
       }
 
       .field-set {
