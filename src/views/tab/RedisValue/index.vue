@@ -2978,7 +2978,12 @@ onUnmounted(() => {
                     :title="t('redisValue.deleteConfirm')"
                     @confirm.stop="fieldDel(row)">
                     <template #reference>
-                      <me-icon :info="t('delete')" icon="el-icon-delete" class="icon-btn" />
+                      <!-- 确认框在左侧弹出，提示改到上方，避免挡住确认按钮 -->
+                      <me-icon
+                        :info="t('delete')"
+                        icon="el-icon-delete"
+                        class="icon-btn"
+                        placement="top" />
                     </template>
                   </el-popconfirm>
                   <el-dropdown
