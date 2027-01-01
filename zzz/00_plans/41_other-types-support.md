@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 TDigest 已完成；41.7 起未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 TDigest 已完成（`93fef901`）；41.7 迁移与导出已完成；41.8 未开始  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -59,17 +59,17 @@
 
 ### 各路径当前表现
 
-| 路径                       | 实现                                                                      | 表现                                                                  |
-| -------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 删除、改 TTL、收藏         | 通用命令                                                                  | 可用                                                                  |
-| 重命名、创建副本           | 单机 `RENAME` / `COPY`，集群跨 slot 用 `DUMP`/`RESTORE`                   | 代码不区分类型                                                        |
-| OBJECT 信息                | `OBJECT *`                                                                | 可用，Bloom 实测编码为 `raw`                                          |
-| CSV 导出 / 导入            | `exp.rs` / `imp.rs`，`DUMP`/`RESTORE`                                     | 代码不区分类型，待手测                                                |
-| 跨连接迁移（RESTORE 模式） | `migrate.rs`                                                              | 代码不区分类型，待手测                                                |
-| 跨连接迁移（命令模式）     | [`migrate_payload.rs`](../../src-tauri/src/client/ops/migrate_payload.rs) | `KeyTypeUnsupported`                                                  |
-| 复制为命令、导出命令       | [`cmd.rs`](../../src-tauri/src/client/ops/cmd.rs)                         | `KeyTypeUnsupported`，入口仍然显示                                    |
-| 字段增删改                 | `field.rs`                                                                | `KeyTypeUnsupported`，报错里是 redis-rs 变体名，如 `BloomFilterRedis` |
-| 只读终端                   | [`commandFlags`](../../src/locales/cmd/index.ts)                          | 已补齐 Bloom 家族 49 条，`FT.SUG*`、`PH*` 原本就有                    |
+| 路径                       | 实现                                                                                     | 表现                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 删除、改 TTL、收藏         | 通用命令                                                                                 | 可用                                                                                                              |
+| 重命名、创建副本           | 单机 `RENAME`；`COPY` 遇模块键失败时改 `DUMP`/`RESTORE`；集群跨 slot 用 `DUMP`/`RESTORE` | 可用。Redis 8.10 上 Bloom / Cuckoo / CMS / TopK / TDigest / Trie 的 `COPY` 报 `not supported for this module key` |
+| OBJECT 信息                | `OBJECT *`                                                                               | 可用，Bloom 实测编码为 `raw`                                                                                      |
+| CSV 导出 / 导入            | `exp.rs` / `imp.rs`，`DUMP`/`RESTORE`                                                    | Redis 8.10 上上述模块类型 DUMP/RESTORE 与 CSV 行格式往返通过                                                      |
+| 跨连接迁移（RESTORE 模式） | `migrate.rs`                                                                             | 与 CSV 相同，走 DUMP/RESTORE                                                                                      |
+| 跨连接迁移（命令模式）     | [`migrate_payload.rs`](../../src-tauri/src/client/ops/migrate_payload.rs)                | `KeyTypeUnsupported`                                                                                              |
+| 复制为命令、导出命令       | [`cmd.rs`](../../src-tauri/src/client/ops/cmd.rs)                                        | 入口已隐藏；若仍调用则 `KeyTypeUnsupported`                                                                       |
+| 字段增删改                 | `field.rs`                                                                               | `KeyTypeUnsupported`，报错里是 redis-rs 变体名，如 `BloomFilterRedis`                                             |
+| 只读终端                   | [`commandFlags`](../../src/locales/cmd/index.ts)                                         | 已补齐 Bloom 家族 49 条，`FT.SUG*`、`PH*` 原本就有                                                                |
 
 ---
 
@@ -223,11 +223,12 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 写入：`TDIGEST.ADD`，可一次多个数值。`TDIGEST.RESET` 放详情「更多」，需确认。
 - 新建键：`TDIGEST.CREATE`，compression 可选，默认 100。数值可留空。Valkey 连接不显示入口。
 
-### 41.7 迁移与导出
+### 41.7 迁移与导出（已完成）
 
-- 优先 `DUMP`/`RESTORE`，要求目标端有兼容的模块。手测 CSV 导出导入和 RESTORE 模式迁移。
-- 命令模式迁移和整键复制为命令保持不支持，提示改用 RESTORE 模式或 CSV。TopK 缺被挤出的历史，Trie 缺原始分数，重建都会失真。
-- Bloom / Cuckoo 若确需命令模式，可用 `*.SCANDUMP` / `*.LOADCHUNK`，仅限 Redis 之间。
+- CSV 导出导入和 RESTORE 模式迁移继续走 `DUMP`/`RESTORE`。Redis 8.10 上 Bloom / Cuckoo / CMS / TopK / TDigest / Trie 往返后类型和内容保持。
+- 命令模式迁移和复制为命令保持不支持。
+- 单机创建副本：模块键的 `COPY` 会失败，改为 `DUMP`/`RESTORE`。集群副本本来就走 `DUMP`/`RESTORE`。
+- 不做 `*.SCANDUMP` / `*.LOADCHUNK`。
 
 ### 41.8 PathHash
 
@@ -286,5 +287,5 @@ Redis 8+ 或已加载对应模块的实例：
 - **41.4 Bloom / BloomFltr**：中等。新增详情组件和查询 IPC。
 - **41.5 Cuckoo / CMS**：小。复用 Bloom 的骨架。
 - **41.6 TDigest**：中小。分位数展示和特殊值处理。
-- **41.7 迁移与导出**：小。迁移和导入手测。
+- **41.7 迁移与导出**：小。DUMP/RESTORE 手测；模块键 COPY 回退。
 - **41.8 PathHash**：中大。两层浏览，读写和迁移都要覆盖。

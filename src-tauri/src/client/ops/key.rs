@@ -68,6 +68,7 @@ pub fn deleted_count(deleted: &[i64]) -> u64 {
 }
 
 /// `COPY` 到指定库。目标键已存在时直接报错，不覆盖。
+/// Redis 模块键的 `COPY` 会报 `not supported for this module key`，改走 `DUMP`/`RESTORE`。
 pub fn copy0(mut conn: MutexGuard<impl Commands>, param: RedisCopyParam) -> AnyResult<RedisKey> {
     let dest = &param.destination;
     if conn.exists(dest)? {
@@ -77,7 +78,45 @@ pub fn copy0(mut conn: MutexGuard<impl Commands>, param: RedisCopyParam) -> AnyR
     }
 
     let opts = CopyOptions::default().db(param.db);
-    let _: bool = conn.copy(&param.source, dest, opts)?;
+    let copied: redis::RedisResult<bool> = conn.copy(&param.source, dest, opts);
+    match copied {
+        Ok(_) => Ok(param.destination.to_normal()),
+        Err(e) if is_module_copy_unsupported(&e.to_string()) => {
+            copy_by_dump_restore(&mut conn, &param)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn is_module_copy_unsupported(message: &str) -> bool {
+    message
+        .to_ascii_lowercase()
+        .contains("not supported for this module key")
+}
+
+/// 创建副本的 UI 传入当前库；模块键不能 `COPY` 时在当前连接上还原。
+fn copy_by_dump_restore(
+    conn: &mut MutexGuard<impl Commands>,
+    param: &RedisCopyParam,
+) -> AnyResult<RedisKey> {
+    let ttl_ms: i64 = conn.pttl(&param.source)?;
+    if ttl_ms == -2 {
+        bail!(AppError::KeyNotFound {
+            key: vec8_to_display_string(param.source.to_bytes())
+        });
+    }
+    let restore_ttl = if ttl_ms > 0 { ttl_ms } else { 0 };
+    let dump_value: Option<Vec<u8>> = redis::cmd("DUMP").arg(&param.source).query(&mut *conn)?;
+    let Some(dump_value) = dump_value else {
+        bail!(AppError::KeyNotFound {
+            key: vec8_to_display_string(param.source.to_bytes())
+        });
+    };
+    let _: () = redis::cmd("RESTORE")
+        .arg(&param.destination)
+        .arg(restore_ttl)
+        .arg(dump_value)
+        .query(&mut *conn)?;
     Ok(param.destination.to_normal())
 }
 
@@ -137,11 +176,19 @@ pub fn flush_all0(mut conn: MutexGuard<impl Commands>) -> AnyResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::deleted_count;
+    use super::{deleted_count, is_module_copy_unsupported};
 
     #[test]
     fn sums_positive_del_replies() {
         assert_eq!(deleted_count(&[]), 0);
         assert_eq!(deleted_count(&[1, 0, 1, 0]), 2);
+    }
+
+    #[test]
+    fn module_copy_error_falls_back_to_dump() {
+        assert!(is_module_copy_unsupported(
+            "ERR not supported for this module key"
+        ));
+        assert!(!is_module_copy_unsupported("BUSYKEY"));
     }
 }
