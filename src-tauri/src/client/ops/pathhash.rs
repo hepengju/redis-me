@@ -395,7 +395,8 @@ mod tests {
 
     #[test]
     fn parse_phget_array_or_nil() {
-        let hit = parse_phget_one(Value::Array(vec![Value::BulkString(b"local".to_vec())])).unwrap();
+        let hit =
+            parse_phget_one(Value::Array(vec![Value::BulkString(b"local".to_vec())])).unwrap();
         assert_eq!(hit, Some(b"local".to_vec()));
         assert_eq!(parse_phget_one(Value::Nil).unwrap(), None);
         assert_eq!(

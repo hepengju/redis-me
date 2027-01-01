@@ -4,10 +4,11 @@ import dayjs from 'dayjs'
 import i18n from '@/locales'
 import type { FieldScanResult } from '@/types/tauri-specta'
 import { meHumanSeconds } from '@/utils/app/util'
-import { isSketchType, isTdigestType } from '@/utils/redis/sketch'
+import { keyTypeCaps } from '@/utils/redis/redis-display'
 import { formatUtcOffset, meTtlAlignAt, meTtlFromAt, meTtlToAt } from '@/utils/redis/ttl'
 
-export { isSketchType, isTdigestType }
+export { isSketchType, isTdigestType } from '@/utils/redis/sketch'
+export { KEY_INFO_COMMAND, KEY_TYPE_TO_GROUP } from '@/utils/redis/redis-display'
 
 const t = i18n.global.t
 
@@ -240,72 +241,31 @@ export function formatFieldTtlTooltip(
 
 // Hash/Set/ZSet/Array/VectorSet：支持服务端扫描或精确勾选（Array→ARGET；VectorSet→VISMEMBER，无 MATCH）
 export function supportsFieldServerScan(type: string | undefined) {
-  return (
-    type === 'hash' ||
-    type === 'set' ||
-    type === 'zset' ||
-    type === 'array' ||
-    type === 'vectorset' ||
-    type === 'pathhash'
-  )
+  return keyTypeCaps(type)?.serverScan === true
 }
 
 // 支持表格视图的类型（与底部 segmented 可见条件一致）
 export function supportsTableView(type: string | undefined) {
-  return (
-    type === 'hash' ||
-    type === 'list' ||
-    type === 'set' ||
-    type === 'zset' ||
-    type === 'stream' ||
-    type === 'array' ||
-    type === 'vectorset' ||
-    type === 'timeseries' ||
-    type === 'topk' ||
-    type === 'trie' ||
-    type === 'pathhash'
-  )
+  return keyTypeCaps(type)?.table === true
 }
 
 // field_get 可单行刷新的表格类型（TimeSeries 无 field_get；改后整表 refresh）
 export function supportsFieldRowRefresh(type: string | undefined) {
-  return (
-    type === 'hash' ||
-    type === 'list' ||
-    type === 'zset' ||
-    type === 'array' ||
-    type === 'vectorset' ||
-    type === 'pathhash'
-  )
+  return keyTypeCaps(type)?.rowRefresh === true
 }
 
 // 行可编辑（Stream / TopK / Trie / sketch / TDigest 只能查看；Trie 读不回原始分数，不能预填）
+// 未知类型保持旧默认：可以编辑
 export function supportsFieldEdit(type: string | undefined) {
-  return (
-    type !== 'stream' &&
-    type !== 'topk' &&
-    type !== 'trie' &&
-    !isSketchType(type) &&
-    !isTdigestType(type)
-  )
+  const caps = keyTypeCaps(type)
+  return caps ? caps.edit : true
 }
 
 // 行可删除（TopK / Bloom / CMS / TDigest 没有按元素删除；Cuckoo 的 CF.DEL 在查询记录上，不走主表）
+// 未知类型保持旧默认：可以删除
 export function supportsFieldDelete(type: string | undefined) {
-  return type !== 'topk' && !isSketchType(type) && !isTdigestType(type)
-}
-
-// 走 key_info 的类型 → INFO 命令名，与后端 info.rs 的 key_info_cmd 一致
-export const KEY_INFO_COMMAND: Record<string, string> = {
-  array: 'ARINFO',
-  vectorset: 'VINFO',
-  timeseries: 'TS.INFO',
-  topk: 'TOPK.INFO',
-  bloom: 'BF.INFO',
-  bloomfltr: 'BF.INFO',
-  cuckoo: 'CF.INFO',
-  cms: 'CMS.INFO',
-  tdigest: 'TDIGEST.INFO',
+  const caps = keyTypeCaps(type)
+  return caps ? caps.delete : true
 }
 
 // string / json：仅 JSON 编辑器，无表格/字段扫描
@@ -316,32 +276,7 @@ export function isStringLikeType(type: string | undefined) {
 // 非精确扫描时是否自动连续拉取（pattern 扫描或 List/Stream/TimeSeries 前端分页）
 export function shouldFieldScanAuto(type: string | undefined, exact: boolean) {
   if (exact || !type) return false
-  return (
-    supportsFieldServerScan(type) || type === 'list' || type === 'stream' || type === 'timeseries'
-  )
-}
-
-// 命令文档分组：键类型 → Redis 命令文档 group
-export const KEY_TYPE_TO_GROUP: Record<string, string> = {
-  string: 'string',
-  hash: 'hash',
-  list: 'list',
-  set: 'set',
-  zset: 'sorted-set',
-  stream: 'stream',
-  json: 'json',
-  array: 'array',
-  vectorset: 'vector_set',
-  timeseries: 'timeseries',
-  bloom: 'bf',
-  bloomfltr: 'bf',
-  cuckoo: 'cf',
-  cms: 'cms',
-  topk: 'topk',
-  tdigest: 'tdigest',
-  // ipc 名 trie；命令文档分组是 suggestion（FT.SUG*），TYPE 原文是 trietype0
-  trie: 'suggestion',
-  pathhash: 'pathhash',
+  return keyTypeCaps(type)?.scanAuto === true
 }
 
 // 扫描纯函数

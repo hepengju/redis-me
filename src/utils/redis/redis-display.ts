@@ -7,6 +7,18 @@ import type { RedisNode } from '@/types/tauri-specta'
 
 const t = i18n.global.t
 
+/** 键详情页能力。加类型时和展示字段写在同一行，避免 helpers 再维护一份名单。 */
+export type KeyTypeCaps = {
+  table: boolean
+  edit: boolean
+  delete: boolean
+  serverScan: boolean
+  rowRefresh: boolean
+  scanAuto: boolean
+  info?: string
+  group: string
+}
+
 /**
  * 键类型唯一目录。label 是列表/筛选名，ipc 是前后端类型名，raw 是 Redis TYPE。
  * 模块类型都写 raw，包括和 ipc 相同的 bloomfltr。
@@ -14,6 +26,7 @@ const t = i18n.global.t
  * noCommand：后端 cmd.rs 不支持复制为命令。
  * redisOnly：Valkey 没有这种类型，Valkey 连接的新建入口不显示。
  * valkeyOnly：Redis 没有这种类型，Redis 连接的新建入口不显示。
+ * caps：表格、行编辑、扫描、INFO 命令和命令文档分组。
  */
 const KEY_TYPES: {
   short: string
@@ -25,18 +38,157 @@ const KEY_TYPES: {
   noCommand?: boolean
   redisOnly?: boolean
   valkeyOnly?: boolean
+  caps: KeyTypeCaps
 }[] = [
-  { short: 'S', label: 'String', ipc: 'string', color: 'primary', view: true },
-  { short: 'H', label: 'Hash', ipc: 'hash', color: 'success', view: true },
-  { short: 'L', label: 'List', ipc: 'list', color: 'warning', view: true },
-  { short: 'E', label: 'Set', ipc: 'set', color: 'danger', view: true },
-  { short: 'Z', label: 'SortedSet', ipc: 'zset', color: 'danger', view: true },
-  { short: 'V', label: 'VectorSet', ipc: 'vectorset', color: 'danger', view: true },
+  {
+    short: 'S',
+    label: 'String',
+    ipc: 'string',
+    color: 'primary',
+    view: true,
+    caps: {
+      table: false,
+      edit: true,
+      delete: true,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      group: 'string',
+    },
+  },
+  {
+    short: 'H',
+    label: 'Hash',
+    ipc: 'hash',
+    color: 'success',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: true,
+      scanAuto: true,
+      group: 'hash',
+    },
+  },
+  {
+    short: 'L',
+    label: 'List',
+    ipc: 'list',
+    color: 'warning',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: false,
+      rowRefresh: true,
+      scanAuto: true,
+      group: 'list',
+    },
+  },
+  {
+    short: 'E',
+    label: 'Set',
+    ipc: 'set',
+    color: 'danger',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: false,
+      scanAuto: true,
+      group: 'set',
+    },
+  },
+  {
+    short: 'Z',
+    label: 'SortedSet',
+    ipc: 'zset',
+    color: 'danger',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: true,
+      scanAuto: true,
+      group: 'sorted-set',
+    },
+  },
+  {
+    short: 'V',
+    label: 'VectorSet',
+    ipc: 'vectorset',
+    color: 'danger',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: true,
+      scanAuto: true,
+      info: 'VINFO',
+      group: 'vector_set',
+    },
+  },
   // Json 使用更广，排在常用类型一侧
-  { short: 'J', label: 'Json', ipc: 'json', raw: 'ReJSON-RL', color: 'warning', view: true },
-  { short: 'X', label: 'Stream', ipc: 'stream', color: 'warning', view: true },
+  {
+    short: 'J',
+    label: 'Json',
+    ipc: 'json',
+    raw: 'ReJSON-RL',
+    color: 'warning',
+    view: true,
+    caps: {
+      table: false,
+      edit: true,
+      delete: true,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      group: 'json',
+    },
+  },
+  {
+    short: 'X',
+    label: 'Stream',
+    ipc: 'stream',
+    color: 'warning',
+    view: true,
+    caps: {
+      table: true,
+      edit: false,
+      delete: true,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: true,
+      group: 'stream',
+    },
+  },
   // Array 与 List / Json / Stream 同属顺序或文档类型，用 warning
-  { short: 'A', label: 'Array', ipc: 'array', color: 'warning', view: true },
+  {
+    short: 'A',
+    label: 'Array',
+    ipc: 'array',
+    color: 'warning',
+    view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: true,
+      scanAuto: true,
+      info: 'ARINFO',
+      group: 'array',
+    },
+  },
   {
     short: 'T',
     label: 'TimeSeries',
@@ -44,6 +196,16 @@ const KEY_TYPES: {
     raw: 'TSDB-TYPE',
     color: 'info',
     view: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: true,
+      info: 'TS.INFO',
+      group: 'timeseries',
+    },
   },
   // 模块类型共用 info。List / Json / Stream / Array 用 warning，Set / SortedSet / VectorSet 用 danger
   // 简称优先名字首字母。T 是 TimeSeries，所以 TopK / TDigest / Trie 用名字里的下一个字母
@@ -56,6 +218,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: false,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'BF.INFO',
+      group: 'bf',
+    },
   },
   {
     short: 'C',
@@ -66,6 +238,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: false,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'CF.INFO',
+      group: 'cf',
+    },
   },
   {
     short: 'M',
@@ -76,6 +258,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: false,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'CMS.INFO',
+      group: 'cms',
+    },
   },
   {
     short: 'K',
@@ -86,6 +278,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: true,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'TOPK.INFO',
+      group: 'topk',
+    },
   },
   {
     short: 'D',
@@ -96,6 +298,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: false,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'TDIGEST.INFO',
+      group: 'tdigest',
+    },
   },
   {
     short: 'R',
@@ -106,6 +318,16 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     redisOnly: true,
+    caps: {
+      table: true,
+      edit: false,
+      delete: true,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      // ipc 名 trie；命令文档分组是 suggestion（FT.SUG*），TYPE 原文是 trietype0
+      group: 'suggestion',
+    },
   },
   {
     short: 'F',
@@ -116,9 +338,35 @@ const KEY_TYPES: {
     view: true,
     noCommand: true,
     valkeyOnly: true,
+    caps: {
+      table: false,
+      edit: false,
+      delete: false,
+      serverScan: false,
+      rowRefresh: false,
+      scanAuto: false,
+      info: 'BF.INFO',
+      group: 'bf',
+    },
   },
   // Valkey 9.2 内置类型，TYPE 与 ipc 都是 pathhash，不写 raw
-  { short: 'P', label: 'PathHash', ipc: 'pathhash', color: 'info', view: true, valkeyOnly: true },
+  {
+    short: 'P',
+    label: 'PathHash',
+    ipc: 'pathhash',
+    color: 'info',
+    view: true,
+    valkeyOnly: true,
+    caps: {
+      table: true,
+      edit: true,
+      delete: true,
+      serverScan: true,
+      rowRefresh: true,
+      scanAuto: true,
+      group: 'pathhash',
+    },
+  },
 ]
 
 function findKeyType(name: string) {
@@ -127,6 +375,22 @@ function findKeyType(name: string) {
     item => item.label.toLowerCase() === key || item.ipc === key || item.raw?.toLowerCase() === key,
   )
 }
+
+/** 目录里的能力。未知类型没有条目，由调用方决定默认值。 */
+export function keyTypeCaps(keyType: string | undefined | null): KeyTypeCaps | undefined {
+  if (!keyType) return undefined
+  return findKeyType(keyType)?.caps
+}
+
+/** 走 key_info 的类型 → INFO 命令名，与后端 info.rs 的 key_info_cmd 一致 */
+export const KEY_INFO_COMMAND: Record<string, string> = Object.fromEntries(
+  KEY_TYPES.flatMap(item => (item.caps.info ? [[item.ipc, item.caps.info]] : [])),
+)
+
+/** 命令文档分组：键类型 → Redis 命令文档 group */
+export const KEY_TYPE_TO_GROUP: Record<string, string> = Object.fromEntries(
+  KEY_TYPES.map(item => [item.ipc, item.caps.group]),
+)
 
 /** value：界面展示名（驼峰）；SCAN/新建键经 toRedisTypeName 转 ipc */
 export const KEY_TYPE_LIST: KeyTypeListItem[] = KEY_TYPES.map(item => ({
