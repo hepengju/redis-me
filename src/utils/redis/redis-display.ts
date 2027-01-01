@@ -35,8 +35,8 @@ const KEY_TYPES: {
   // Json 使用更广，排在常用类型一侧
   { short: 'J', label: 'Json', ipc: 'json', raw: 'ReJSON-RL', color: 'warning', view: true },
   { short: 'X', label: 'Stream', ipc: 'stream', color: 'warning', view: true },
-  // Array 较新、用得少，排在 Stream 后面
-  { short: 'A', label: 'Array', ipc: 'array', color: 'info', view: true },
+  // Array 与 List / Json / Stream 同属顺序或文档类型，用 warning
+  { short: 'A', label: 'Array', ipc: 'array', color: 'warning', view: true },
   {
     short: 'T',
     label: 'TimeSeries',
@@ -45,7 +45,7 @@ const KEY_TYPES: {
     color: 'info',
     view: true,
   },
-  // 模块类型共用 info。List / Json / Stream 用 warning，Set / SortedSet / VectorSet 用 danger
+  // 模块类型共用 info。List / Json / Stream / Array 用 warning，Set / SortedSet / VectorSet 用 danger
   // 简称优先名字首字母。T 是 TimeSeries，所以 TopK / TDigest / Trie 用名字里的下一个字母
   {
     short: 'B',

@@ -216,7 +216,7 @@ describe('meType / meKeyShort', () => {
     expect(meType('string')).toBe('primary')
     expect(meType('hash')).toBe('success')
     expect(meType('list')).toBe('warning')
-    expect(meType('array')).toBe('info')
+    expect(meType('array')).toBe('warning')
     expect(meType('set')).toBe('danger')
     expect(meType('zset')).toBe('danger')
     expect(meType('vectorset')).toBe('danger')
