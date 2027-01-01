@@ -535,6 +535,33 @@ def seed_bloom(redis: RedisCli) -> list[str]:
     return keys
 
 
+def seed_pathhash(redis: RedisCli) -> list[str]:
+    """PHSET 写出 TYPE 为 pathhash 的路径哈希。无 PHSET 则跳过。"""
+    probe = k("type", "pathhash", "_probe")
+    try:
+        redis.call("PHSET", probe, "app", "FIELDS", "1", "host", "local")
+        redis.delete(probe)
+    except RedisError as e:
+        redis.delete(probe)
+        if redis.unknown_command(e):
+            skip("pathhash", "当前实例不支持 PHSET（需 Valkey 9.2+）")
+            return []
+        raise
+
+    key = k("type", "pathhash")
+    rewrite(redis, key)
+    # 空路径、中文、二进制路径，以及超过一页的路径，方便测两层浏览
+    redis.call("PHSET", key, "", "FIELDS", "1", "root", "empty-path")
+    redis.call("PHSET", key, "app", "FIELDS", "2", "host", "local", "port", "8080")
+    redis.call("PHSET", key, "app/api", "FIELDS", "1", "host", "api")
+    redis.call("PHSET", key, "中文", "FIELDS", "1", "名", "值")
+    redis.call("PHSET", key, b"\x00\xffa", "FIELDS", "1", b"\x01\x02", b"\xfe")
+    for i in range(PAGE):
+        redis.call("PHSET", key, f"p{i:03d}", "FIELDS", "1", "n", str(i))
+    log(f"PHSET {key}")
+    return [key]
+
+
 def seed_trie(redis: RedisCli) -> list[str]:
     """FT.SUGADD 写出 TYPE 为 trietype0 的建议词典。无 RedisSearch 则跳过。"""
     probe = k("type", "trie", "_probe")
@@ -742,6 +769,7 @@ def seed_all(redis: RedisCli) -> None:
     seed_ts(redis)
     seed_bloom(redis)
     seed_trie(redis)
+    seed_pathhash(redis)
     seed_search(redis)
     log(f"done types/encodings under {PREFIX}type:*  {PREFIX}enc:obj:*  {PREFIX}array:* …")
 

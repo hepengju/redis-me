@@ -16,6 +16,8 @@ api_model!(
         acl_dryrun_supported: bool,
         acl_selector_supported: bool,
         httl_supported: bool,
+        /// PathHash：Valkey 9.2 起内置。Redis 与更早的 Valkey 没有这种类型
+        pathhash_supported: bool,
         /// 集群模式是否支持编号数据库（Valkey 9+）
         cluster_db_supported: bool,
         /// 当前连接能执行 FT._LIST。集群要打到 master 上探测，query() 路由不了这条命令。
@@ -115,6 +117,8 @@ fn detect_capabilities(version: &str, is_valkey: bool, is_cluster: bool) -> Serv
         } else {
             major > 7 || (major == 7 && minor >= 4)
         },
+        // PathHash 自 Valkey 9.2 起内置；Redis 没有
+        pathhash_supported: is_valkey && (major > 9 || (major == 9 && minor >= 2)),
         // Valkey 9+ 集群模式编号数据库（Redis OSS 集群不支持）
         cluster_db_supported: is_cluster && is_valkey && major >= 9,
         // 是否装了 RedisSearch 要发命令看，不能从版本号推断
@@ -167,7 +171,7 @@ mod tests {
         );
     }
 
-    /// ACL、DRYRUN、选择器、字段 TTL 和集群库号按主次版本打开，空版本全部关掉。
+    /// ACL、DRYRUN、选择器、字段 TTL、PathHash 和集群库号按主次版本打开，空版本全部关掉。
     #[test]
     fn capability_flags_follow_version_boundaries() {
         let caps = detect_capabilities("5.0.14", false, false);
@@ -175,6 +179,7 @@ mod tests {
         assert!(!caps.acl_dryrun_supported);
         assert!(!caps.acl_selector_supported);
         assert!(!caps.httl_supported);
+        assert!(!caps.pathhash_supported);
 
         let caps = detect_capabilities("6.2.0", false, false);
         assert!(caps.acl_supported);
@@ -196,12 +201,20 @@ mod tests {
         let caps = detect_capabilities("8.1.13", true, false);
         assert!(caps.is_valkey);
         assert!(!caps.httl_supported);
+        assert!(!caps.pathhash_supported);
 
         let caps = detect_capabilities("9.0.0", true, true);
         assert!(caps.is_valkey);
         assert!(caps.httl_supported);
+        assert!(!caps.pathhash_supported);
         assert!(caps.cluster_db_supported);
         assert!(caps.info_supported);
+
+        let caps = detect_capabilities("9.2.0", true, false);
+        assert!(caps.pathhash_supported);
+
+        let caps = detect_capabilities("8.10.0", false, false);
+        assert!(!caps.pathhash_supported);
 
         let caps = detect_capabilities("9.0.0", true, false);
         assert!(!caps.cluster_db_supported);

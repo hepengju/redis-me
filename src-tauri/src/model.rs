@@ -404,6 +404,9 @@ api_model!(FieldScanMeta {
     /// Trie：`MAX`；缺省用 `FieldScanParam.count`
     #[serde(default)]
     trie_max: Option<u64>,
+    /// PathHash：`None` 列路径；`Some`（含空串）进入该路径看字段。wire 与 fieldScan 行 key 一致
+    #[serde(default)]
+    pathhash_path: Option<String>,
 });
 
 api_model!(FieldScanParam {
@@ -793,6 +796,10 @@ api_model!(RedisFieldAdd {
     #[serde(default)]
     tdigest_compression: Option<u64>,
 
+    /// PathHash：写入路径。空串是合法空路径；缺省当空路径
+    #[serde(default)]
+    pathhash_path: Option<String>,
+
     field_value_list: Vec<RedisFieldValue>,
 
     stream_id: String, // stream
@@ -825,6 +832,14 @@ api_model!(RedisArLastItemsItem {
 api_model!(RedisKeyInfoItem {
     field: String,
     value: String,
+});
+
+// PathHash：PHPREFIXES / PHPATHCOUNT PREFIX
+api_model!(RedisPathHashQuery {
+    key: RedisKey,
+    /// 查询串或 PREFIX。明文或 wire，由 val_fmt 决定
+    query: String,
+    val_fmt: Option<BytesFormat>,
 });
 
 // 按元素查询（Bloom BF.MEXISTS；Cuckoo CF.MEXISTS + CF.COUNT；CMS CMS.QUERY）
@@ -926,7 +941,10 @@ api_model!(RedisFieldSet {
     vector: Vec<f64>,
     /// Vector Set：前端恒提交当前全量 attrs JSON（空串=清除属性，官方约定）
     #[serde(default)]
-    attrs: String
+    attrs: String,
+    /// PathHash：字段所在路径。wire 与 fieldScan 一致
+    #[serde(default)]
+    pathhash_path: Option<String>,
 });
 
 // Hash HKEYS / HVALS 共用参数
@@ -964,6 +982,9 @@ api_model!(RedisFieldGet {
     /// 为 true 时对 Hash 执行 HTTL；默认 false
     include_field_ttl: Option<bool>,
     val_fmt: Option<BytesFormat>,
+    /// PathHash：字段所在路径
+    #[serde(default)]
+    pathhash_path: Option<String>,
 });
 
 // 表格单行 → redis-cli 命令（与 RedisFieldDel 相同的行定位字段）
@@ -974,6 +995,9 @@ api_model!(RedisFieldAsCommand {
     field_value: String,
     stream_id: String,
     val_fmt: Option<BytesFormat>,
+    /// PathHash：字段或路径所在路径；列路径时 field_key 即路径
+    #[serde(default)]
+    pathhash_path: Option<String>,
 });
 
 // 字段值
@@ -1035,6 +1059,12 @@ api_model!(RedisFieldDel {
     field_value: String,
     stream_id: String, // stream
     val_fmt: Option<BytesFormat>, // 非 utf8 时 field_key/field_value 为 base64  wire 字符串
+    /// PathHash：删字段时的路径；列路径时 field_key 即要删的路径
+    #[serde(default)]
+    pathhash_path: Option<String>,
+    /// PathHash：`PHPATHDEL … WITHSUBPATHS`
+    #[serde(default)]
+    pathhash_with_subpaths: Option<bool>,
 });
 
 // 设置参数

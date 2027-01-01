@@ -172,6 +172,19 @@ const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
 const trieType = computed(() => 'trie' === redisValue.value?.type)
+const pathhashType = computed(() => 'pathhash' === redisValue.value?.type)
+// PathHash：null 列路径；字符串（含空串）进入该路径。wire 与 fieldScan 行 key 一致
+const pathhashSelected = ref<string | null>(null)
+const pathhashInPath = computed(() => pathhashType.value && pathhashSelected.value != null)
+const pathhashPathList = computed(() => pathhashType.value && pathhashSelected.value == null)
+const pathhashPrefixesVisible = ref(false)
+const pathhashPrefixesQuery = ref('')
+const pathhashPrefixesRows = ref<string[]>([])
+const pathhashPrefixesLoading = ref(false)
+const pathhashPrefixesQueried = ref(false)
+// 打开弹框时的路径 wire / 展示；未改查询串时沿用 wire，避免二进制路径被展示串改掉
+const pathhashPrefixesQueryWire = ref('')
+const pathhashPrefixesDisplay0 = ref('')
 const sketchType = computed(() => isSketchType(redisValue.value?.type))
 const tdigestType = computed(() => isTdigestType(redisValue.value?.type))
 const cmsType = computed(() => redisValue.value?.type === 'cms')
@@ -180,7 +193,9 @@ const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
 const showValueTools = computed(
   () => !placeholderType.value && !sketchType.value && !tdigestType.value,
 )
-const canEditRow = computed(() => canEdit.value && supportsFieldEdit(redisValue.value?.type))
+const canEditRow = computed(
+  () => canEdit.value && supportsFieldEdit(redisValue.value?.type) && !pathhashPathList.value,
+)
 const canDeleteRow = computed(() => canEdit.value && supportsFieldDelete(redisValue.value?.type))
 const canCopyAsCommand = computed(() => supportsCopyAsCommand(redisValue.value?.type))
 const keyInfoCommand = computed(() => KEY_INFO_COMMAND[redisValue.value?.type ?? ''] ?? '')
@@ -216,6 +231,7 @@ const showFieldExactCheckbox = computed(() => supportsFieldServerScan(redisValue
 // Array / VectorSet 无服务端 MATCH：输入框仅本地过滤；精确勾选走 ARGET / VISMEMBER
 const fieldScanInputPlaceholder = computed(() => {
   if (trieType.value) return t('redisValue.triePrefixPlaceholder')
+  if (pathhashPathList.value) return t('redisValue.pathhashPrefixPlaceholder')
   return listType.value ||
     streamType.value ||
     arrayType.value ||
@@ -227,6 +243,7 @@ const fieldScanInputPlaceholder = computed(() => {
 const fieldExactSearchTip = computed(() => {
   if (arrayType.value) return t('redisValue.fieldExactSearchArray')
   if (vectorsetType.value) return t('redisValue.fieldExactSearchVectorSet')
+  if (pathhashType.value) return t('redisValue.fieldExactSearchPathHash')
   return t('redisValue.fieldExactSearch')
 })
 const scanToggleTip = computed(() =>
@@ -656,6 +673,15 @@ function fieldScanValueForJsonView(type: string, value: unknown): unknown {
         key: String(row.key ?? ''),
         value: String(row.value ?? ''),
       }))
+    case 'pathhash':
+      // 路径列表只有路径；进入路径后与 Hash 相同
+      if (pathhashPathList.value) {
+        return (value as ValueTableRow[]).map(row => wireToUtf8JsonText(row.key))
+      }
+      return (value as ValueTableRow[]).map(row => ({
+        key: wireToUtf8JsonText(row.key),
+        value: wireToUtf8JsonText(row.value),
+      }))
     default:
       return value
   }
@@ -794,7 +820,14 @@ const filterFieldList = computed(() => {
 const tableDisplayList = computed(() => {
   // Trie 前缀已由服务端过滤，不再做本地包含匹配
   if (trieType.value) return dataList.value
-  if (hashType.value || setType.value || zsetType.value || vectorsetType.value) {
+  if (pathhashPathList.value) return dataList.value
+  if (
+    hashType.value ||
+    pathhashInPath.value ||
+    setType.value ||
+    zsetType.value ||
+    vectorsetType.value
+  ) {
     return filterFieldList.value
   }
   return filterDataList.value
@@ -805,6 +838,7 @@ const tableDefaultSort = computed(
   (): { prop: string; order: 'ascending' | 'descending' } | undefined => {
     switch (redisValue.value?.type) {
       case 'hash':
+      case 'pathhash':
         return { prop: 'key', order: 'ascending' }
       case 'zset':
         return { prop: 'score', order: 'ascending' }
@@ -929,6 +963,7 @@ function resetParam() {
   zsetScoreMax.value = ''
   trieFuzzy.value = false
   trieMax.value = TRIE_DEFAULT_MAX
+  pathhashSelected.value = null
   vectorsetSample.value = true
   tsMin.value = ''
   tsMax.value = ''
@@ -947,10 +982,16 @@ function buildFieldScanParam() {
     key: share.redisKey!,
     count: meTauri.settings.fieldScanCount ?? 20,
     cursor: cursor.value,
-    match: serverScan ? fieldMatch.value : '*',
+    match:
+      pathhashPathList.value && !fieldExact.value
+        ? fieldKeyword.value
+        : serverScan
+          ? fieldMatch.value
+          : '*',
     exact: serverScan ? fieldExact.value : false,
     meta: {
       ...meta.value,
+      pathhashPath: pathhashSelected.value,
       listMinIndex: parseListIndexInput(listIndexMin.value),
       listMaxIndex: parseListIndexInput(listIndexMax.value),
       // 方向/模式恒送：首扫时键类型未定，不送则后端默认生效；前后端默认已对齐（Stream 降序、List 升序、TS 降序）
@@ -1355,6 +1396,11 @@ const fieldEditIndex = ref(-1) // list/array：Redis 下标；hash：配合 fiel
 const fieldEditKey = ref('')
 const fieldSetRow = ref<ValueTableRow | null>(null) // 排序/筛选后 index 会变，行对象另存
 
+function onFieldAddSuccess() {
+  // 路径内新增后留在当前路径；FieldAdd 会把键对象传给 success，不能直接当 reset
+  void refreshKey(!pathhashInPath.value)
+}
+
 function fieldAdd() {
   const rv = redisValue.value
   if (!rv || !canEdit.value) return
@@ -1371,7 +1417,83 @@ function fieldAdd() {
     ...(isTs
       ? { fieldValueList: [{ fieldKey: '*', fieldValue: '0', fieldScore: 0, fieldTtl: -1 }] }
       : {}),
+    ...(rv.type === 'pathhash'
+      ? {
+          pathhashPath: pathhashSelected.value != null ? wireDisplay(pathhashSelected.value) : '',
+          pathhashPathWire: pathhashSelected.value ?? '',
+        }
+      : {}),
   })
+}
+
+function enterPathhashPath(path: string) {
+  pathhashSelected.value = path
+  fieldKeyword.value = ''
+  fieldExact.value = false
+  void restartFieldScan()
+}
+function leavePathhashPath() {
+  pathhashSelected.value = null
+  fieldKeyword.value = ''
+  fieldExact.value = false
+  void restartFieldScan()
+}
+async function queryPathhashPrefixes() {
+  const conn = share.conn
+  const key = share.redisKey
+  if (!conn || !key) return
+  pathhashPrefixesLoading.value = true
+  try {
+    const display = pathhashPrefixesQuery.value
+    const keepWire =
+      pathhashPrefixesQueryWire.value !== '' && display === pathhashPrefixesDisplay0.value
+    const query = keepWire
+      ? pathhashPrefixesQueryWire.value
+      : meViewToWire(display, displayBytesFormat.value)
+    pathhashPrefixesRows.value = await meCommands.pathhashPrefixes(conn.id, {
+      key,
+      query,
+      valFmt: IPC_WIRE_FORMAT,
+    })
+    pathhashPrefixesQueried.value = true
+  } catch (e) {
+    meErr(e instanceof Error ? e.message : String(e))
+  } finally {
+    pathhashPrefixesLoading.value = false
+  }
+}
+function openPathhashPrefixes() {
+  if (pathhashSelected.value != null) {
+    pathhashPrefixesQueryWire.value = pathhashSelected.value
+    pathhashPrefixesQuery.value = wireDisplay(pathhashSelected.value)
+  } else {
+    pathhashPrefixesQueryWire.value = ''
+    pathhashPrefixesQuery.value = fieldKeyword.value
+  }
+  pathhashPrefixesDisplay0.value = pathhashPrefixesQuery.value
+  pathhashPrefixesRows.value = []
+  pathhashPrefixesQueried.value = false
+  pathhashPrefixesVisible.value = true
+  // 空路径的展示和 wire 都是空串，进入路径后仍要立刻查祖先
+  if (pathhashSelected.value != null || pathhashPrefixesQuery.value) {
+    void queryPathhashPrefixes()
+  }
+}
+function enterPathhashPrefix(path: string) {
+  pathhashPrefixesVisible.value = false
+  enterPathhashPath(path)
+}
+async function deletePathhashSubpaths(row: ValueTableRow) {
+  const conn = share.conn
+  const key = share.redisKey
+  if (!conn || !key) return
+  const path = String(row.key ?? '')
+  const n = await meCommands.pathhashPathCount(conn.id, {
+    key,
+    query: path,
+    valFmt: IPC_WIRE_FORMAT,
+  })
+  await meConfirm(t('redisValue.pathhashDeleteSubpathsConfirm', { n }), () => fieldDel(row, true))
 }
 
 function fieldSetInit() {
@@ -1427,15 +1549,20 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
       },
     })
   }
-  if (hashType.value || timeseriesType.value) {
+  if (hashType.value || timeseriesType.value || pathhashType.value) {
     cols.push({
       key: 'key',
       prop: 'key',
-      title: timeseriesType.value ? t('redisValue.timestamp') : t('redisValue.key'),
+      title: timeseriesType.value
+        ? t('redisValue.timestamp')
+        : pathhashPathList.value
+          ? t('fieldAdd.pathhashPath')
+          : t('redisValue.key'),
       // TimeSeries 宽度对齐 Stream ID；Hash 为弹性列
       ...(timeseriesType.value ? { width: 350 } : { minWidth: 180 }),
       formatter: row => {
         const key = row.key
+        if (pathhashPathList.value && !key) return t('redisValue.pathhashEmptyPath')
         if (!timeseriesType.value) return wireDisplay(key)
         const ts = String(key ?? '')
         const date = tsTimestampToDate(ts)
@@ -1446,19 +1573,20 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
   if (listType.value || arrayType.value) {
     cols.push({ key: 'index', prop: 'index', title: t('redisValue.index'), width: 100 })
   }
-  cols.push({
-    key: 'value',
-    prop: 'value',
-    title:
-      vectorsetType.value || topkType.value
-        ? t('redisValue.element')
-        : trieType.value
-          ? t('redisValue.trieTerm')
-          : t('redisValue.value'),
-    minWidth: 180,
-    sortMethod: compareFieldRowValue,
-    formatter: row => fieldRowDisplayValue(row),
-  })
+  if (!pathhashPathList.value)
+    cols.push({
+      key: 'value',
+      prop: 'value',
+      title:
+        vectorsetType.value || topkType.value
+          ? t('redisValue.element')
+          : trieType.value
+            ? t('redisValue.trieTerm')
+            : t('redisValue.value'),
+      minWidth: 180,
+      sortMethod: compareFieldRowValue,
+      formatter: row => fieldRowDisplayValue(row),
+    })
   // VectorSet：元素 → 向量 → 属性（与编辑/新增一致）
   if (vectorsetType.value) {
     cols.push({ key: 'vector', prop: 'vector', title: t('fieldSet.vector'), minWidth: 180 })
@@ -1505,6 +1633,7 @@ function buildFieldGetParam(row?: ValueTableRow): RedisFieldGet_Deserialize | nu
     fieldValue: zsetType.value && row ? String(row.value ?? '') : '',
     valFmt: IPC_WIRE_FORMAT,
     includeFieldTtl: hashType.value ? scanHashFieldTtl.value : null,
+    pathhashPath: pathhashInPath.value ? pathhashSelected.value : null,
   }
 }
 
@@ -1512,6 +1641,10 @@ function buildFieldGetParam(row?: ValueTableRow): RedisFieldGet_Deserialize | nu
 async function openFieldPanel(row: ValueTableRow, index: number, readonly: boolean) {
   const rv = redisValue.value
   if (!rv) return
+  if (pathhashPathList.value) {
+    enterPathhashPath(String(row.key ?? ''))
+    return
+  }
   fieldSetIndex.value = index
   fieldSetReadonly.value = readonly
   fieldSetRow.value = row
@@ -1545,6 +1678,7 @@ async function openFieldPanel(row: ValueTableRow, index: number, readonly: boole
       row.expireAtMs != null && (row.ttl ?? 0) > 0 ? new Date(row.expireAtMs) : undefined,
     srcFieldValue: rowValWire,
     wireFieldKey: vectorsetType.value ? String(row.value ?? '') : tsOrKey,
+    pathhashPath: pathhashInPath.value ? pathhashSelected.value : null,
     keyWireFmt: timeseriesType.value ? ('utf8' as const) : IPC_WIRE_FORMAT,
     type: rv.type,
     key: share.redisKey!,
@@ -1570,6 +1704,11 @@ function rowDblClick(row: ValueTableRow, rowIndex: number, event: MouseEvent) {
 }
 
 function rowClick(row: ValueTableRow, rowIndex: number) {
+  // PathHash 路径列表：单击进入该路径
+  if (pathhashPathList.value) {
+    enterPathhashPath(String(row.key ?? ''))
+    return
+  }
   if (fieldSetIndex.value === -1) return
   openFieldPanel(row, rowIndex, fieldSetReadonly.value)
 }
@@ -1586,16 +1725,16 @@ function onFieldPanelOutsideClick(e: MouseEvent) {
 
 // field_get 写回 / 单行刷新
 function applyFieldGetResult(rv: FieldScanViewState, data: RedisFieldValue, row: ValueTableRow) {
-  if (hashType.value) {
+  if (hashType.value || pathhashInPath.value) {
     const rows = fieldValueRows(rv.value) as ValueTableRow[]
     const idx = rows.findIndex(r => r.key === (row.key || fieldEditKey.value))
     if (idx >= 0) {
       const next: ValueTableRow = {
         key: data.fieldKey,
         value: data.fieldValue,
-        ttl: scanHashFieldTtl.value ? data.fieldTtl : (rows[idx].ttl ?? row.ttl),
+        ttl: hashType.value && scanHashFieldTtl.value ? data.fieldTtl : (rows[idx].ttl ?? row.ttl),
       }
-      if (scanHashFieldTtl.value) pinFieldExpireAt(next)
+      if (hashType.value && scanHashFieldTtl.value) pinFieldExpireAt(next)
       else next.expireAtMs = rows[idx].expireAtMs ?? row.expireAtMs
       rows[idx] = next
     }
@@ -1669,6 +1808,7 @@ function buildFieldAsCommandParam(row: ValueTableRow): RedisFieldAsCommand_Deser
     streamId: row.id || '',
     fieldIndex: -1,
     valFmt: timeseriesType.value ? 'utf8' : IPC_WIRE_FORMAT,
+    pathhashPath: pathhashInPath.value ? pathhashSelected.value : null,
   }
   if (listType.value || arrayType.value) {
     param.fieldIndex = listRowRedisIndex(row)
@@ -1697,6 +1837,8 @@ function onFieldRowMoreCommand(command: string, row: ValueTableRow) {
     void refreshFieldRow(row)
   } else if (command === 'copyKey') {
     meCopy(timeseriesType.value ? String(row.key ?? '') : wireDisplay(row.key ?? ''))
+  } else if (command === 'pathhashSubpaths') {
+    void deletePathhashSubpaths(row)
   } else if (command === 'copyValue') {
     meCopy(fieldRowDisplayValue(row))
   } else if (command === 'copyAttrs') {
@@ -1769,7 +1911,7 @@ async function onFieldSetSuccess() {
   }
 }
 
-async function fieldDel(row: ValueTableRow) {
+async function fieldDel(row: ValueTableRow, withSubpaths = false) {
   const rv = redisValue.value
   if (!rv) return
   const param: RedisFieldDel_Deserialize = {
@@ -1783,6 +1925,8 @@ async function fieldDel(row: ValueTableRow) {
     streamId: row.id || '',
     fieldIndex: -1,
     valFmt: timeseriesType.value ? 'utf8' : IPC_WIRE_FORMAT,
+    pathhashPath: pathhashInPath.value ? pathhashSelected.value : null,
+    pathhashWithSubpaths: withSubpaths,
   }
   if (listType.value || arrayType.value) {
     param.fieldIndex = listRowRedisIndex(row)
@@ -1793,6 +1937,29 @@ async function fieldDel(row: ValueTableRow) {
 
   await meCommands.fieldDel(share.conn!.id, param)
   meOk(t('deleteOk'))
+  // PathHash 删掉最后一条路径后键会消失
+  if (pathhashType.value) {
+    if (
+      pathhashPathList.value &&
+      ((rv.length ?? 0) <= 1 || withSubpaths) &&
+      share.conn &&
+      share.redisKey
+    ) {
+      await refreshKey(false, false, false, true)
+      return
+    } else if (pathhashInPath.value) {
+      await refreshKey(false, false, false, true)
+      if (!redisValue.value) return
+      // length 仍是路径条数。无过滤且当前路径已空，说明最后字段删掉后路径也没了
+      if (!fieldKeyword.value && dataList.value.length === 0) {
+        leavePathhashPath()
+      }
+      return
+    } else {
+      await refreshKey(false, false, false, true)
+      return
+    }
+  }
   // Trie 删掉最后一条后键会消失；再 fieldScan 会弹 key_not_found，直接按键删除收尾
   if (trieType.value) {
     if ((rv.length ?? 0) <= 1 && share.conn && share.redisKey) {
@@ -2136,6 +2303,8 @@ const textLength = computed(() => {
   if (cmsType.value) return t('redisValue.cmsTotalCount') + rv.length
   // TDigest 的 length 是 Observations
   if (tdigestType.value) return t('redisValue.tdigestObservations') + rv.length
+  // 路径内 length 仍是整键路径条数，JSON 底栏不把它当成当前路径的字段总数
+  if (pathhashInPath.value) return ''
   // 键还在就显示总数，含 0。Hash/Set 等删空后键会消失；TopK / TimeSeries / Bloom 可以空着还在
   return t('redisValue.totalCount') + rv.length
 })
@@ -2164,10 +2333,17 @@ const fieldLoadedCount = computed(() => {
 })
 /** 字段表 footer 总数文案：总数 / 已加载 / 筛选 集中一处，按差异逐段展示（无服务端总数时不覆盖，走 MeTable 默认） */
 const fieldFooterTotalText = computed(() => {
-  const total = redisValue.value?.length ?? 0
-  if (total <= 0) return undefined
   const loaded = fieldLoadedCount.value
   const filtered = tableDisplayList.value.length
+  // 路径内 length 仍是整键路径条数，不能当成当前路径的字段总数
+  if (pathhashInPath.value) {
+    if (loaded <= 0) return undefined
+    const segs = [t('redisValue.loadedSeg', { loaded })]
+    if (filtered !== loaded) segs.push(t('redisValue.filteredSeg', { filtered }))
+    return segs.join(t('redisValue.totalSep'))
+  }
+  const total = redisValue.value?.length ?? 0
+  if (total <= 0) return undefined
   const segs = [t('meTable.total', { total })]
   if (loaded !== total) segs.push(t('redisValue.loadedSeg', { loaded }))
   if (filtered !== loaded) segs.push(t('redisValue.filteredSeg', { filtered }))
@@ -2362,10 +2538,12 @@ onUnmounted(() => {
           v-if="showPartialLoadedAlert"
           type="warning"
           :title="
-            t('redisValue.partialLoadedTitle', {
-              loaded: fieldLoadedCount,
-              total: redisValue?.length ?? 0,
-            })
+            pathhashInPath
+              ? t('redisValue.loadedSeg', { loaded: fieldLoadedCount })
+              : t('redisValue.partialLoadedTitle', {
+                  loaded: fieldLoadedCount,
+                  total: redisValue?.length ?? 0,
+                })
           "
           show-icon
           :closable="false"
@@ -2437,7 +2615,7 @@ onUnmounted(() => {
               clearable
               class="field-scan-input"
               @keyup.enter="onFieldSearch"
-              @clear="trieType && onFieldSearch()">
+              @clear="(trieType || pathhashType) && onFieldSearch()">
               <!-- 精确勾选在左侧，查询在右侧，与键区一致 -->
               <template v-if="showFieldExactCheckbox" #prefix>
                 <el-tooltip
@@ -2549,8 +2727,25 @@ onUnmounted(() => {
                 clearable />
             </div>
 
+            <!-- PathHash：返回路径列表 / 当前路径。路径是字节串，不按分隔符拆成面包屑 -->
+            <el-button v-if="pathhashInPath" @click="leavePathhashPath" style="margin-left: 10px">
+              {{ t('redisValue.pathhashBack') }}
+            </el-button>
+            <el-text v-if="pathhashInPath" truncated style="margin-left: 8px; max-width: 240px">
+              {{
+                pathhashSelected ? wireDisplay(pathhashSelected) : t('redisValue.pathhashEmptyPath')
+              }}
+            </el-text>
+
             <!-- 右侧更多+插入行 -->
             <div class="table-toolbar-actions">
+              <!-- PathHash 祖先查询：放右侧，避免随前缀框和当前路径宽度左右挪 -->
+              <el-button
+                v-if="pathhashType"
+                style="margin-left: 10px"
+                @click="openPathhashPrefixes">
+                {{ t('redisValue.pathhashPrefixes') }}
+              </el-button>
               <!-- VectorSet 浏览模式：随机采样 / 范围查询 -->
               <el-segmented
                 v-if="vectorsetType"
@@ -2719,7 +2914,13 @@ onUnmounted(() => {
                     {{ tsTimestampToDate(String(row.key ?? '')) }}
                   </span>
                 </div>
-                <template v-else>{{ truncateCellDisplay(wireDisplay(row.key)) }}</template>
+                <template v-else>{{
+                  truncateCellDisplay(
+                    pathhashPathList && !row.key
+                      ? t('redisValue.pathhashEmptyPath')
+                      : wireDisplay(row.key),
+                  )
+                }}</template>
               </template>
 
               <!-- TTL：悬浮展开绝对时间 -->
@@ -2746,13 +2947,19 @@ onUnmounted(() => {
                       canDeleteRow || vectorsetType ? 'space-between' : 'space-evenly',
                   }">
                   <me-icon
-                    v-if="canEditRow"
+                    v-if="pathhashPathList"
+                    :info="t('redisValue.pathhashEnterPath')"
+                    icon="el-icon-folder-opened"
+                    class="icon-btn"
+                    @click.stop="enterPathhashPath(String(row.key ?? ''))" />
+                  <me-icon
+                    v-else-if="canEditRow"
                     :info="t('edit')"
                     icon="el-icon-edit"
                     class="icon-btn"
                     @click.stop="openFieldPanel(row, index, false)" />
                   <me-icon
-                    v-else
+                    v-else-if="!pathhashPathList"
                     :info="t('view')"
                     icon="el-icon-view"
                     class="icon-btn"
@@ -2782,14 +2989,29 @@ onUnmounted(() => {
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item
-                          v-if="supportsFieldRowRefresh(redisValue.type)"
+                          v-if="supportsFieldRowRefresh(redisValue.type) && !pathhashPathList"
                           command="refreshRow">
                           <me-icon
                             icon="el-icon-refresh-right"
                             :name="t('redisValue.refreshFieldRow')" />
                         </el-dropdown-item>
-                        <el-dropdown-item v-if="hashType || timeseriesType" command="copyKey">
-                          <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyKey')" />
+                        <el-dropdown-item
+                          v-if="hashType || timeseriesType || pathhashType"
+                          command="copyKey">
+                          <me-icon
+                            icon="el-icon-document-copy"
+                            :name="
+                              pathhashPathList
+                                ? t('fieldAdd.pathhashPath')
+                                : t('redisValue.copyKey')
+                            " />
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-if="pathhashPathList && canDeleteRow"
+                          command="pathhashSubpaths">
+                          <me-icon
+                            icon="el-icon-delete"
+                            :name="t('redisValue.pathhashDeleteSubpaths')" />
                         </el-dropdown-item>
                         <el-dropdown-item v-if="listType || arrayType" command="copyIndex">
                           <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyIndex')" />
@@ -2799,7 +3021,7 @@ onUnmounted(() => {
                             icon="el-icon-document-copy"
                             :name="t('redisValue.copyStreamId')" />
                         </el-dropdown-item>
-                        <el-dropdown-item command="copyValue">
+                        <el-dropdown-item v-if="!pathhashPathList" command="copyValue">
                           <me-icon
                             icon="el-icon-document-copy"
                             :name="
@@ -3057,11 +3279,35 @@ onUnmounted(() => {
 
     <!-- 共享弹窗（KeyMain / Terminal 也用）：TTL / 字段新增 / 重命名 / 命令文档 -->
     <TTLSet ref="ttlSetRef" @success="applyTtl" />
-    <FieldAdd ref="fieldAddRef" @success="refreshKey" />
+    <FieldAdd ref="fieldAddRef" @success="onFieldAddSuccess" />
     <KeyRename ref="keyRenameRef" />
     <CommandHelp ref="commandHelpRef" />
 
     <!-- 本域弹窗：OBJECT / key_info / ZRANK / 自定义编解码 -->
+    <el-dialog
+      v-model="pathhashPrefixesVisible"
+      :title="t('redisValue.pathhashPrefixes')"
+      width="480px">
+      <el-input
+        v-model="pathhashPrefixesQuery"
+        :placeholder="t('redisValue.pathhashPrefixesPlaceholder')"
+        clearable
+        @keyup.enter="queryPathhashPrefixes" />
+      <el-empty
+        v-if="
+          pathhashPrefixesQueried && !pathhashPrefixesLoading && pathhashPrefixesRows.length === 0
+        "
+        :description="t('redisValue.pathhashPrefixesEmpty')" />
+      <div v-else v-loading="pathhashPrefixesLoading" style="margin-top: 12px">
+        <div
+          v-for="(item, idx) in pathhashPrefixesRows"
+          :key="idx"
+          style="padding: 4px 0; cursor: pointer"
+          @click="enterPathhashPrefix(item)">
+          {{ item ? wireDisplay(item) : t('redisValue.pathhashEmptyPath') }}
+        </div>
+      </div>
+    </el-dialog>
     <TableInfo ref="tableInfoRef" />
     <TableTsChart ref="tableTsChartRef" />
     <CustomCodec v-model="customCodecVisible" />

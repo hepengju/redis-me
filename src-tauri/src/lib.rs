@@ -226,6 +226,8 @@ fn tauri_specta_commands() -> Commands<tauri::Wry> {
         ar_last_items,
         key_info,
         field_query,
+        pathhash_prefixes,
+        pathhash_path_count,
         search_index_names,
         search_index_list,
         search_query,

@@ -58,6 +58,8 @@ export const commands = {
 	arLastItems: (id: string, param: RedisArLastItems_Deserialize, options?: InvokeOptions) => typedError<RedisArLastItemsItem_Serialize[], string>(__TAURI_INVOKE("ar_last_items", { id, param }, options)),
 	keyInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisKeyInfoItem[], string>(__TAURI_INVOKE("key_info", { id, key }, options)),
 	fieldQuery: (id: string, param: RedisFieldQuery_Deserialize, options?: InvokeOptions) => typedError<RedisFieldQueryItem_Serialize[], string>(__TAURI_INVOKE("field_query", { id, param }, options)),
+	pathhashPrefixes: (id: string, param: RedisPathHashQuery_Deserialize, options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("pathhash_prefixes", { id, param }, options)),
+	pathhashPathCount: (id: string, param: RedisPathHashQuery_Deserialize, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("pathhash_path_count", { id, param }, options)),
 	searchIndexNames: (id: string, options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("search_index_names", { id }, options)),
 	searchIndexList: (id: string, options?: InvokeOptions) => typedError<SearchIndexInfo[], string>(__TAURI_INVOKE("search_index_list", { id }, options)),
 	searchQuery: (id: string, param: SearchQueryParam, options?: InvokeOptions) => typedError<SearchQueryResult_Serialize, string>(__TAURI_INVOKE("search_query", { id, param }, options)),
@@ -348,6 +350,8 @@ export type FieldScanMeta_Deserialize = {
 	trieFuzzy?: boolean | null,
 	/**  Trie：`MAX`；缺省用 `FieldScanParam.count` */
 	trieMax?: number | null,
+	/**  PathHash：`None` 列路径；`Some`（含空串）进入该路径看字段。wire 与 fieldScan 行 key 一致 */
+	pathhashPath?: string | null,
 };
 
 export type FieldScanMeta_Serialize = {
@@ -388,6 +392,8 @@ export type FieldScanMeta_Serialize = {
 	trieFuzzy: boolean | null,
 	/**  Trie：`MAX`；缺省用 `FieldScanParam.count` */
 	trieMax: number | null,
+	/**  PathHash：`None` 列路径；`Some`（含空串）进入该路径看字段。wire 与 fieldScan 行 key 一致 */
+	pathhashPath: string | null,
 };
 
 export type FieldScanParam = FieldScanParam_Serialize | FieldScanParam_Deserialize;
@@ -731,6 +737,8 @@ export type RedisFieldAdd_Deserialize = {
 	cmsDepth?: number | null,
 	/**  TDigest 新建键：`TDIGEST.CREATE` 的 compression；空则用服务端默认 100 */
 	tdigestCompression?: number | null,
+	/**  PathHash：写入路径。空串是合法空路径；缺省当空路径 */
+	pathhashPath?: string | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -773,6 +781,8 @@ export type RedisFieldAdd_Serialize = {
 	cmsDepth: number | null,
 	/**  TDigest 新建键：`TDIGEST.CREATE` 的 compression；空则用服务端默认 100 */
 	tdigestCompression: number | null,
+	/**  PathHash：写入路径。空串是合法空路径；缺省当空路径 */
+	pathhashPath: string | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -790,6 +800,8 @@ export type RedisFieldAsCommand_Deserialize = {
 	fieldValue: string,
 	streamId: string,
 	valFmt?: BytesFormat | null,
+	/**  PathHash：字段或路径所在路径；列路径时 field_key 即路径 */
+	pathhashPath?: string | null,
 };
 
 export type RedisFieldAsCommand_Serialize = {
@@ -799,6 +811,8 @@ export type RedisFieldAsCommand_Serialize = {
 	fieldValue: string,
 	streamId: string,
 	valFmt: BytesFormat | null,
+	/**  PathHash：字段或路径所在路径；列路径时 field_key 即路径 */
+	pathhashPath: string | null,
 };
 
 export type RedisFieldDel = RedisFieldDel_Serialize | RedisFieldDel_Deserialize;
@@ -810,6 +824,10 @@ export type RedisFieldDel_Deserialize = {
 	fieldValue: string,
 	streamId: string,
 	valFmt?: BytesFormat | null,
+	/**  PathHash：删字段时的路径；列路径时 field_key 即要删的路径 */
+	pathhashPath?: string | null,
+	/**  PathHash：`PHPATHDEL … WITHSUBPATHS` */
+	pathhashWithSubpaths?: boolean | null,
 };
 
 export type RedisFieldDel_Serialize = {
@@ -819,6 +837,10 @@ export type RedisFieldDel_Serialize = {
 	fieldValue: string,
 	streamId: string,
 	valFmt: BytesFormat | null,
+	/**  PathHash：删字段时的路径；列路径时 field_key 即要删的路径 */
+	pathhashPath: string | null,
+	/**  PathHash：`PHPATHDEL … WITHSUBPATHS` */
+	pathhashWithSubpaths: boolean | null,
 };
 
 export type RedisFieldGet = RedisFieldGet_Serialize | RedisFieldGet_Deserialize;
@@ -832,6 +854,8 @@ export type RedisFieldGet_Deserialize = {
 	/**  为 true 时对 Hash 执行 HTTL；默认 false */
 	includeFieldTtl?: boolean | null,
 	valFmt?: BytesFormat | null,
+	/**  PathHash：字段所在路径 */
+	pathhashPath?: string | null,
 };
 
 export type RedisFieldGet_Serialize = {
@@ -843,6 +867,8 @@ export type RedisFieldGet_Serialize = {
 	/**  为 true 时对 Hash 执行 HTTL；默认 false */
 	includeFieldTtl: boolean | null,
 	valFmt: BytesFormat | null,
+	/**  PathHash：字段所在路径 */
+	pathhashPath: string | null,
 };
 
 export type RedisFieldQuery = RedisFieldQuery_Serialize | RedisFieldQuery_Deserialize;
@@ -907,6 +933,8 @@ export type RedisFieldSet_Deserialize = {
 	vector?: (number | null)[],
 	/**  Vector Set：前端恒提交当前全量 attrs JSON（空串=清除属性，官方约定） */
 	attrs?: string,
+	/**  PathHash：字段所在路径。wire 与 fieldScan 一致 */
+	pathhashPath?: string | null,
 };
 
 export type RedisFieldSet_Serialize = {
@@ -925,6 +953,8 @@ export type RedisFieldSet_Serialize = {
 	vector: (number | null)[],
 	/**  Vector Set：前端恒提交当前全量 attrs JSON（空串=清除属性，官方约定） */
 	attrs: string,
+	/**  PathHash：字段所在路径。wire 与 fieldScan 一致 */
+	pathhashPath: string | null,
 };
 
 export type RedisFieldTtl = RedisFieldTtl_Serialize | RedisFieldTtl_Deserialize;
@@ -1143,6 +1173,22 @@ export type RedisObjectInfo_Serialize = {
 	freq: number | null,
 	/**  FREQ 因 maxmemory-policy 等不可用时的错误信息 */
 	freqError: string | null,
+};
+
+export type RedisPathHashQuery = RedisPathHashQuery_Serialize | RedisPathHashQuery_Deserialize;
+
+export type RedisPathHashQuery_Deserialize = {
+	key: RedisKey_Deserialize,
+	/**  查询串或 PREFIX。明文或 wire，由 val_fmt 决定 */
+	query: string,
+	valFmt?: BytesFormat | null,
+};
+
+export type RedisPathHashQuery_Serialize = {
+	key: RedisKey_Serialize,
+	/**  查询串或 PREFIX。明文或 wire，由 val_fmt 决定 */
+	query: string,
+	valFmt: BytesFormat | null,
 };
 
 export type RedisPop = RedisPop_Serialize | RedisPop_Deserialize;
@@ -1505,6 +1551,8 @@ export type ServerCapabilities = {
 	aclDryrunSupported: boolean,
 	aclSelectorSupported: boolean,
 	httlSupported: boolean,
+	/**  PathHash：Valkey 9.2 起内置。Redis 与更早的 Valkey 没有这种类型 */
+	pathhashSupported: boolean,
 	/**  集群模式是否支持编号数据库（Valkey 9+） */
 	clusterDbSupported: boolean,
 	/**  当前连接能执行 FT._LIST。集群要打到 master 上探测，query() 路由不了这条命令。 */

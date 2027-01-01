@@ -42,6 +42,8 @@ api_commands!(
     ar_last_items(param: RedisArLastItems) -> Vec<RedisArLastItemsItem>; // Array ARLASTITEMS
     key_info(key: RedisKey) -> Vec<RedisKeyInfoItem>;            // 键的 INFO 元数据（ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO / CF.INFO / CMS.INFO / TDIGEST.INFO，按类型分发）
     field_query(param: RedisFieldQuery) -> Vec<RedisFieldQueryItem>; // 按元素查询（Bloom / Cuckoo / CMS / TDigest）
+    pathhash_prefixes(param: RedisPathHashQuery) -> Vec<String>;     // PathHash PHPREFIXES
+    pathhash_path_count(param: RedisPathHashQuery) -> u64;           // PathHash PHPATHCOUNT [PREFIX]
     search_index_names() -> Vec<String>;                         // FT._LIST，只要索引名
     search_index_list() -> Vec<SearchIndexInfo>;                 // RedisSearch 索引列表（含 FT.INFO）
     search_query(param: SearchQueryParam) -> SearchQueryResult;  // FT.SEARCH

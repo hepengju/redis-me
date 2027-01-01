@@ -82,6 +82,54 @@ pub fn format_hmset_command(key: &[u8], pairs: &[(Vec<u8>, Vec<u8>)]) -> Option<
     Some(parts.join(" "))
 }
 
+/// PathHash 单路径：`PHSET key path FIELDS n field value …`
+pub fn format_phset_command(
+    key: &[u8],
+    path: &[u8],
+    pairs: &[(Vec<u8>, Vec<u8>)],
+) -> Option<String> {
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut parts = vec![
+        "PHSET".to_string(),
+        format_quoted(key),
+        format_quoted(path),
+        "FIELDS".to_string(),
+        pairs.len().to_string(),
+    ];
+    for (f, v) in pairs {
+        parts.push(format_quoted(f));
+        parts.push(format_quoted(v));
+    }
+    Some(parts.join(" "))
+}
+
+/// PathHash 多路径：`PHMSET key path FIELDS n …`
+pub fn format_phmset_command(
+    key: &[u8],
+    paths: &[(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)],
+) -> Option<String> {
+    let groups: Vec<_> = paths
+        .iter()
+        .filter(|(_, pairs)| !pairs.is_empty())
+        .collect();
+    if groups.is_empty() {
+        return None;
+    }
+    let mut parts = vec!["PHMSET".to_string(), format_quoted(key)];
+    for (path, pairs) in groups {
+        parts.push(format_quoted(path));
+        parts.push("FIELDS".to_string());
+        parts.push(pairs.len().to_string());
+        for (f, v) in pairs {
+            parts.push(format_quoted(f));
+            parts.push(format_quoted(v));
+        }
+    }
+    Some(parts.join(" "))
+}
+
 /// 单个 Hash 字段：`HSET key field value`
 pub fn format_hset_command(key: &[u8], field: &[u8], value: &[u8]) -> String {
     format!(

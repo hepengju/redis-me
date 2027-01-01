@@ -308,6 +308,17 @@ describe('Trie 表格能力', () => {
   })
 })
 
+describe('PathHash 表格能力', () => {
+  it('两层表格，可扫描、可改可删、可复制为命令', () => {
+    expect(supportsTableView('pathhash')).toBe(true)
+    expect(supportsFieldServerScan('pathhash')).toBe(true)
+    expect(shouldFieldScanAuto('pathhash', false)).toBe(true)
+    expect(supportsFieldRowRefresh('pathhash')).toBe(true)
+    expect(supportsFieldEdit('pathhash')).toBe(true)
+    expect(supportsFieldDelete('pathhash')).toBe(true)
+  })
+})
+
 describe('Sketch 详情能力', () => {
   it('INFO + 查询，无表格、不可改主表行', () => {
     expect(isSketchType('bloom')).toBe(true)

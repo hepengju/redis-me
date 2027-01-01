@@ -30,6 +30,8 @@ pub enum KeyPayload {
     VectorSet(Vec<(Vec<u8>, Vec<f64>, Option<String>)>),
     /// timestamp 明文 + value 明文
     TimeSeries(Vec<(String, String)>),
+    /// 路径 + 字段对
+    PathHash(Vec<(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)>),
 }
 
 /// 从源连接读出整键。
@@ -110,6 +112,9 @@ fn read_key_payload(conn: &mut impl Commands, key: &RedisKey) -> AnyResult<KeyPa
         }
         ValueType::VectorSet => KeyPayload::VectorSet(read_vector_set(conn, key)?),
         ValueType::TimeSeries => KeyPayload::TimeSeries(read_time_series(conn, key)?),
+        _ if is_pathhash_type(&key_type) => {
+            KeyPayload::PathHash(crate::client::ops::pathhash::pathhash_read_all(conn, key)?)
+        }
         other => bail!(AppError::KeyTypeUnsupported {
             value_type: ui_key_type(other)
         }),
@@ -282,6 +287,9 @@ fn write_key_payload(
                     .arg(&val)
                     .query(conn)?;
             }
+        }
+        KeyPayload::PathHash(paths) => {
+            crate::client::ops::pathhash::pathhash_write_all(conn, key, &paths)?;
         }
     }
     Ok(())

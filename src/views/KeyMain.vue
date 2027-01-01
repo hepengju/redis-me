@@ -207,10 +207,12 @@ const keyType = ref('ALL')
 const SEARCH_TYPE = 'Search'
 const searchMode = computed(() => keyType.value === SEARCH_TYPE)
 const searchSupported = computed(() => share.capabilities.redisSearchSupported)
-// ALL 算进左列。17 个类型加 ALL 共 18 项，左右各 9 项
+// ALL 算进左列。18 个类型加 ALL 共 19 项，左 10 右 9
 const keyTypeFilterLeftCount = Math.ceil((KEY_TYPE_LIST.length + 1) / 2) - 1
 // 新建键下拉按产品过滤后的类型数对半，先竖排左列再竖排右列
-const addKeyTypeList = computed(() => keyTypeAddList(share.capabilities.isValkey))
+const addKeyTypeList = computed(() =>
+  keyTypeAddList(share.capabilities.isValkey, share.capabilities.pathhashSupported),
+)
 const addKeyTypeLeftCount = computed(() => Math.ceil(addKeyTypeList.value.length / 2))
 
 const keyTypeTag = computed(() => {

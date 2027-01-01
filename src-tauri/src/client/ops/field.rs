@@ -6,7 +6,7 @@ use crate::client::ops::field_scan::{
 };
 use crate::model::*;
 use crate::support::convert::{
-    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type,
+    is_array_type, is_bloom_value_type, is_cms_value_type, is_cuckoo_value_type, is_pathhash_type,
     is_tdigest_value_type, parse_array_index, parse_redis_flag, to_key_type,
 };
 use crate::support::error::AppError;
@@ -132,6 +132,23 @@ pub fn field_add0(
             let value: serde_json::Value =
                 serde_json::from_str(&param.value).with_context(|| "json parse error")?;
             conn.json_set(&key, "$", &value)?
+        }
+        // PathHash：PHSET key path FIELDS n field value …
+        _ if is_pathhash_type(&key_type) => {
+            let path = crate::client::ops::pathhash::pathhash_path_bytes(
+                param.pathhash_path.as_deref(),
+                &val_fmt,
+            )?;
+            let pairs: Vec<(Vec<u8>, Vec<u8>)> = fv_list
+                .iter()
+                .map(|f| {
+                    Ok((
+                        parse_bytes(&f.field_key, &val_fmt)?,
+                        parse_bytes(&f.field_value, &val_fmt)?,
+                    ))
+                })
+                .collect::<AnyResult<Vec<_>>>()?;
+            crate::client::ops::pathhash::pathhash_write(&mut conn, &key, &path, &pairs)?;
         }
         // Array：arinsert→ARINSERT；否则 ARSET（field_key=索引）；见 is_array_type 升级注释
         _ if is_array_type(&key_type) => {
@@ -323,6 +340,21 @@ pub fn field_set0(
             let _: () = conn.zrem(&key, &src_bytes)?;
             let _: () = conn.zadd(&key, &bytes, param.field_score)?;
         }
+        // PathHash：覆盖已有字段，仍走 PHSET
+        _ if is_pathhash_type(&key_type) => {
+            let path = crate::client::ops::pathhash::pathhash_path_bytes(
+                param.pathhash_path.as_deref(),
+                &val_fmt,
+            )?;
+            let field = parse_bytes(&param.field_key, &val_fmt)?;
+            let value = parse_bytes(&param.field_value, &val_fmt)?;
+            crate::client::ops::pathhash::pathhash_write(
+                &mut conn,
+                &key,
+                &path,
+                &[(field, value)],
+            )?;
+        }
         // Array：按索引 ARSET；见 is_array_type 升级注释
         _ if is_array_type(&key_type) => {
             let bytes = parse_bytes(&param.field_value, &val_fmt)?;
@@ -464,6 +496,26 @@ pub fn field_get0(
                 field_key: String::new(),
                 field_value: format_bytes(&member_bytes, &val_fmt),
                 field_score: score,
+                field_ttl: -1,
+                field_attrs: String::new(),
+            })
+        }
+        // PathHash：PHGET
+        _ if is_pathhash_type(&key_type) => {
+            let path = crate::client::ops::pathhash::pathhash_path_bytes(
+                param.pathhash_path.as_deref(),
+                &val_fmt,
+            )?;
+            let field = parse_bytes(&param.field_key, &val_fmt)?;
+            let value_bytes =
+                crate::client::ops::pathhash::pathhash_field_get(&mut conn, &key, &path, &field)?
+                    .ok_or_else(|| AppError::FieldNotFound {
+                    hash_key: param.field_key.clone(),
+                })?;
+            Ok(RedisFieldValue {
+                field_key: format_bytes(&field, &val_fmt),
+                field_value: format_bytes(&value_bytes, &val_fmt),
+                field_score: 0.0,
                 field_ttl: -1,
                 field_attrs: String::new(),
             })
@@ -618,6 +670,22 @@ pub fn field_del0(mut conn: MutexGuard<impl Commands>, param: RedisFieldDel) -> 
         ValueType::Stream => {
             let _: () = conn.xdel(&key, &[param.stream_id])?;
         }
+        // PathHash：有 pathhash_path 删字段，否则删路径
+        _ if is_pathhash_type(&key_type) => {
+            if let Some(path_wire) = param.pathhash_path.as_deref() {
+                let path = parse_bytes(path_wire, &val_fmt)?;
+                let field = parse_bytes(&param.field_key, &val_fmt)?;
+                crate::client::ops::pathhash::pathhash_field_del(&mut conn, &key, &path, &field)?;
+            } else {
+                let path = parse_bytes(&param.field_key, &val_fmt)?;
+                crate::client::ops::pathhash::pathhash_path_del(
+                    &mut conn,
+                    &key,
+                    &path,
+                    param.pathhash_with_subpaths.unwrap_or(false),
+                )?;
+            }
+        }
         // Array：ARDEL 删槽（留空洞）；见 is_array_type 升级注释
         _ if is_array_type(&key_type) => {
             let idx = param.field_index as i64;
@@ -649,7 +717,10 @@ pub fn field_del0(mut conn: MutexGuard<impl Commands>, param: RedisFieldDel) -> 
             if term.is_empty() {
                 bail!("trie term is required");
             }
-            let _: i64 = redis::cmd("FT.SUGDEL").arg(&key).arg(term).query(&mut conn)?;
+            let _: i64 = redis::cmd("FT.SUGDEL")
+                .arg(&key)
+                .arg(term)
+                .query(&mut conn)?;
         }
         // Cuckoo：CF.DEL 每次删一份。删除从未加入的元素可能损坏过滤器，界面需确认
         t if is_cuckoo_value_type(&t) => {
@@ -1179,7 +1250,13 @@ mod trie_tests {
         assert_eq!(
             build(&[("bob", "user-bob", 0.8)], true).unwrap(),
             [vec![
-                "FT.SUGADD", "k", "bob", "0.8", "INCR", "PAYLOAD", "user-bob"
+                "FT.SUGADD",
+                "k",
+                "bob",
+                "0.8",
+                "INCR",
+                "PAYLOAD",
+                "user-bob"
             ]]
         );
     }

@@ -117,6 +117,8 @@ const KEY_TYPES: {
     noCommand: true,
     valkeyOnly: true,
   },
+  // Valkey 9.2 内置类型，TYPE 与 ipc 都是 pathhash，不写 raw
+  { short: 'P', label: 'PathHash', ipc: 'pathhash', color: 'info', view: true, valkeyOnly: true },
 ]
 
 function findKeyType(name: string) {
@@ -169,10 +171,16 @@ export const KEY_TYPE_ADD_LIST: KeyTypeListItem[] = KEY_TYPE_LIST.filter(item =>
   hasValueView(item.value),
 )
 
-/** 按服务端产品过滤后的新建键下拉 */
-export function keyTypeAddList(isValkey: boolean | undefined): KeyTypeListItem[] {
-  if (isValkey) return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.redisOnly)
-  return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.valkeyOnly)
+/** 按服务端产品过滤后的新建键下拉。PathHash 还要看 pathhashSupported */
+export function keyTypeAddList(
+  isValkey: boolean | undefined,
+  pathhashSupported?: boolean,
+): KeyTypeListItem[] {
+  const list = isValkey
+    ? KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.redisOnly)
+    : KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.valkeyOnly)
+  if (pathhashSupported) return list
+  return list.filter(item => item.value !== 'PathHash')
 }
 
 /** 能否复制为命令，对应后端 cmd.rs */

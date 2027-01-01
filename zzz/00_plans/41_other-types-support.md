@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 TDigest 已完成（`93fef901`）；41.7 迁移与导出已完成；41.8 未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 Cuckoo / CMS 已完成；41.6 TDigest 已完成（`93fef901`）；41.7 迁移与导出已完成；41.8 PathHash 已完成  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -16,17 +16,17 @@
 
 类型表共 17 项。前 10 项已有内容视图：String、Hash、List、Set、SortedSet、VectorSet、Array、Stream、Json、TimeSeries，不在本文范围。
 
-| 简称        | 展示名           | IPC 名      | `TYPE` 原文 | redis-rs `ValueType`  | 命令分组     | 来源                           |
-| ----------- | ---------------- | ----------- | ----------- | --------------------- | ------------ | ------------------------------ |
-| `B`         | Bloom            | `bloom`     | `MBbloom--` | `BloomFilterRedis`    | `bf`         | Redis 8+ 内置，或 RedisBloom   |
-| `C`         | Cuckoo           | `cuckoo`    | `MBbloomCF` | `CuckooFilter`        | `cf`         | 同上                           |
-| `M`         | CMS              | `cms`       | `CMSk-TYPE` | `CountMin`            | `cms`        | 同上                           |
-| `K`         | TopK             | `topk`      | `TopK-TYPE` | `TopK`                | `topk`       | 同上                           |
-| `D`         | TDigest          | `tdigest`   | `TDIS-TYPE` | `TDigest`             | `tdigest`    | 同上                           |
-| `R`         | Trie             | `trie`      | `trietype0` | `Trie`                | `suggestion` | Redis 8+ 内置，或 RedisSearch  |
-| `F`         | BloomFltr        | `bloomfltr` | `bloomfltr` | `BloomFilterValKey`   | `bf`         | Valkey 8+ 加载 valkey-bloom    |
-| `P`（建议） | PathHash（建议） | `pathhash`  | `pathhash`  | `Unknown("pathhash")` | `pathhash`   | Valkey 9.2+ 内置，**尚未收录** |
-| `?`         | 原样显示         | 原样透传    | 其它模块名  | `Unknown(_)`          | 无           | 未收录的模块类型               |
+| 简称 | 展示名    | IPC 名      | `TYPE` 原文 | redis-rs `ValueType`  | 命令分组     | 来源                          |
+| ---- | --------- | ----------- | ----------- | --------------------- | ------------ | ----------------------------- |
+| `B`  | Bloom     | `bloom`     | `MBbloom--` | `BloomFilterRedis`    | `bf`         | Redis 8+ 内置，或 RedisBloom  |
+| `C`  | Cuckoo    | `cuckoo`    | `MBbloomCF` | `CuckooFilter`        | `cf`         | 同上                          |
+| `M`  | CMS       | `cms`       | `CMSk-TYPE` | `CountMin`            | `cms`        | 同上                          |
+| `K`  | TopK      | `topk`      | `TopK-TYPE` | `TopK`                | `topk`       | 同上                          |
+| `D`  | TDigest   | `tdigest`   | `TDIS-TYPE` | `TDigest`             | `tdigest`    | 同上                          |
+| `R`  | Trie      | `trie`      | `trietype0` | `Trie`                | `suggestion` | Redis 8+ 内置，或 RedisSearch |
+| `F`  | BloomFltr | `bloomfltr` | `bloomfltr` | `BloomFilterValKey`   | `bf`         | Valkey 8+ 加载 valkey-bloom   |
+| `P`  | PathHash  | `pathhash`  | `pathhash`  | `Unknown("pathhash")` | `pathhash`   | Valkey 9.2+ 内置              |
+| `?`  | 原样显示  | 原样透传    | 其它模块名  | `Unknown(_)`          | 无           | 未收录的模块类型              |
 
 - 已收录的 7 种颜色都是 `info`，与 Stream / Json / TimeSeries 相同。
 - 简称优先取首字母，冲突时取名字里的其它字母。目前空闲的字母是 `G I N O P Q U W Y`。
@@ -230,15 +230,13 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 单机创建副本：模块键的 `COPY` 会失败，改为 `DUMP`/`RESTORE`。集群副本本来就走 `DUMP`/`RESTORE`。
 - 不做 `*.SCANDUMP` / `*.LOADCHUNK`。
 
-### 41.8 PathHash
+### 41.8 PathHash（已完成）
 
-工作量接近一个完整的新类型，可独立排期。目前缺 Valkey 9.2 测试实例；有环境后可先把识别一步提前做。
-
-1. 识别：`KEY_TYPES` 加 `PathHash`（简称 `P`，颜色 `info`，内置类型不写 `raw`），`KEY_TYPE_TO_GROUP` 加 `pathhash`。IPC 名与原文相同，不用进 `ModuleKeyType`。筛选变成 19 项，左 10 右 9。
+1. 识别：`KEY_TYPES` 加 `PathHash`（简称 `P`，颜色 `info`，内置类型不写 `raw`），`KEY_TYPE_TO_GROUP` 加 `pathhash`。IPC 名与原文相同，不用进 `ModuleKeyType`。筛选 19 项，左 10 右 9。
 2. 造数：`seed_types.py` 加 `RedisME:type:pathhash`，含空路径、中文、二进制和超过一页的路径；无 `PHSET` 时跳过。
-3. 浏览：仿 `is_array_type` 加 `is_pathhash_type`，并在 `is_opaque_value_type` 排除。主区用 `PHPATHSCAN` 分页列路径，选中路径后用 `PHSCAN` 看字段。长度取 `PHPATHCOUNT`。
-4. 写入：`PHSET` 新增和修改，`PHDEL` 删除。`PHPATHDEL … WITHSUBPATHS` 先用 `PHPATHCOUNT … PREFIX` 算出影响条数再确认。
-5. 配套：`PHPREFIXES` 祖先查询放弹框。内容可完整读出，命令模式迁移和复制为命令用 `PHSET` / `PHMSET` 还原。
+3. 浏览：`is_pathhash_type`，并从 `is_opaque_value_type` 排除。主区 `PHPATHSCAN` 分页列路径，选中后 `PHSCAN` 看字段。长度取 `PHPATHCOUNT`。路径游标走 `stream_cursor`。
+4. 写入：`PHSET` 新增和修改，`PHDEL` 删字段，`PHPATHDEL` 删路径。`WITHSUBPATHS` 先用 `PHPATHCOUNT PREFIX` 确认条数。
+5. 配套：`PHPREFIXES` 祖先查询放弹框。命令模式迁移和复制为命令用 `PHMSET` / `PHSET` 还原。
 
 ---
 

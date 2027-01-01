@@ -148,6 +148,14 @@ macro_rules! me_client_forwards {
             $crate::client::ops::sketch::field_query0(self.get_conn()?, param)
         }
 
+        fn pathhash_prefixes(&self, param: RedisPathHashQuery) -> AnyResult<Vec<String>> {
+            $crate::client::ops::pathhash::pathhash_prefixes0(self.get_conn()?, param)
+        }
+
+        fn pathhash_path_count(&self, param: RedisPathHashQuery) -> AnyResult<u64> {
+            $crate::client::ops::pathhash::pathhash_path_count0(self.get_conn()?, param)
+        }
+
         fn v_getattr(&self, param: RedisVAttr) -> AnyResult<String> {
             $crate::client::ops::vector::v_getattr0(self.get_conn()?, param)
         }

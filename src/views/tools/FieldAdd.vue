@@ -54,16 +54,23 @@ defineExpose({ open })
 
 function open(
   data: Partial<
-    RedisFieldAdd_Deserialize & { viewValFmt?: ViewBytesFormat; vectorDim?: number | null }
+    RedisFieldAdd_Deserialize & {
+      viewValFmt?: ViewBytesFormat
+      vectorDim?: number | null
+      pathhashPathWire?: string
+    }
   >,
 ) {
   visible.value = true
   Object.assign(form.value, cloneDeep(toRaw(initForm.value)))
-  const { viewValFmt, vectorDim, ...rest } = data
+  const { viewValFmt, vectorDim, pathhashPathWire: pathWire, ...rest } = data
   Object.assign(form.value, rest)
   if (viewValFmt) {
     form.value.valFmt = viewValFmt
   }
+  // 进入路径后新增：展示可能无法还原二进制路径，未改路径时提交原 wire
+  pathhashPathWire.value = pathWire ?? ''
+  pathhashPathDisplay0.value = form.value.pathhashPath ?? ''
   expectedVectorDim.value = vectorDim ?? null
   resetFieldScore()
 }
@@ -116,10 +123,26 @@ const initForm = computed(() => ({
   cmsDepth: CMS_DEFAULT_DEPTH as number | null,
   // TDigest 新建键：TDIGEST.CREATE compression；空则用服务端默认 100
   tdigestCompression: TDIGEST_DEFAULT_COMPRESSION as number | null,
+  // PathHash：写入路径，空串合法
+  pathhashPath: '',
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
 const form = ref(cloneDeep(toRaw(initForm.value)))
+// PathHash：打开时的路径 wire / 展示，提交时未改则沿用 wire
+const pathhashPathWire = ref('')
+const pathhashPathDisplay0 = ref('')
+
+/** IPC 路径须为 base64；展示串不能当 wire 提交 */
+function isIpcBase64(value: string): boolean {
+  if (!value || value.length % 4 !== 0) return false
+  try {
+    atob(value)
+    return true
+  } catch {
+    return false
+  }
+}
 const keyTtlRef = useTemplateRef<{ toSeconds: () => number }>('keyTtlRef')
 
 const stringOrJsonType = computed(() => form.value.type === 'string' || form.value.type === 'json')
@@ -132,6 +155,7 @@ const bloomType = computed(() => isBloomType(form.value.type))
 const cuckooType = computed(() => isCuckooType(form.value.type))
 const cmsType = computed(() => isCmsType(form.value.type))
 const tdigestType = computed(() => isTdigestType(form.value.type))
+const pathhashType = computed(() => form.value.type === 'pathhash')
 const plainNumberType = computed(() => timeseriesType.value || tdigestType.value)
 // TopK / CMS 增量、Trie 分数默认 1；ZSet 分数默认 0
 const defaultFieldScore = () => (topkType.value || trieType.value || cmsType.value ? 1 : 0)
@@ -296,6 +320,7 @@ function submit() {
     let value = isJson ? meJsonNormal(form.value.value) : form.value.value
     let fieldValueList = form.value.fieldValueList
     let key: RedisKey_Deserialize = form.value.key
+    let pathhashPath = form.value.pathhashPath ?? ''
 
     // Array ARSET：索引须为十进制明文，不能走值编码 wire
     if (form.value.type === 'array' && form.value.arrayWriteMethod !== 'arinsert') {
@@ -370,6 +395,13 @@ function submit() {
         value = meViewToWire(value, valViewFmt)
       }
       const isArrayArset = form.value.type === 'array' && form.value.arrayWriteMethod !== 'arinsert'
+      if (pathhashType.value) {
+        const keepWire =
+          !!pathhashPathWire.value &&
+          pathhashPath === pathhashPathDisplay0.value &&
+          isIpcBase64(pathhashPathWire.value)
+        pathhashPath = keepWire ? pathhashPathWire.value : meViewToWire(pathhashPath, valViewFmt)
+      }
       fieldValueList = form.value.fieldValueList.map(item => ({
         ...item,
         fieldKey: isArrayArset
@@ -483,6 +515,7 @@ function submit() {
         attrs,
         ttl: keyTtlRef.value?.toSeconds() ?? form.value.ttl,
         fieldValueList,
+        pathhashPath: pathhashType.value ? pathhashPath : form.value.pathhashPath,
         keyFmt: IPC_WIRE_FORMAT,
         valFmt: isJson || plainNumberType.value ? 'utf8' : IPC_WIRE_FORMAT,
       })
@@ -510,6 +543,7 @@ const hint = computed(() => {
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
   }
+  if (pathhashType.value) return t('fieldAdd.pathhashHint')
   return ''
 })
 
@@ -561,7 +595,10 @@ function handleKeyTypeChange() {
               style="width: 100%"
               @change="handleKeyTypeChange">
               <el-option
-                v-for="item in keyTypeAddList(share.capabilities.isValkey)"
+                v-for="item in keyTypeAddList(
+                  share.capabilities.isValkey,
+                  share.capabilities.pathhashSupported,
+                )"
                 :label="item.value"
                 :value="toRedisTypeName(item.value)">
                 <div class="key-type-option">
@@ -626,6 +663,11 @@ function handleKeyTypeChange() {
             {{ t('fieldAdd.arrayWriteArinsertTip') }}
           </div>
         </div>
+      </el-form-item>
+
+      <!-- PathHash：路径，空串合法 -->
+      <el-form-item :label="t('fieldAdd.pathhashPath')" v-if="pathhashType">
+        <el-input v-model="form.pathhashPath" :placeholder="t('redisValue.pathhashEmptyPath')" />
       </el-form-item>
 
       <!-- Trie 新增字段：已有词条累加分数 -->
@@ -789,7 +831,7 @@ function handleKeyTypeChange() {
             :placeholder="
               form.type === 'array'
                 ? t('fieldAdd.arrayIndex')
-                : form.type === 'hash'
+                : form.type === 'hash' || form.type === 'pathhash'
                   ? t('fieldAdd.hashKey')
                   : form.type === 'timeseries'
                     ? t('fieldAdd.timestamp')
@@ -798,6 +840,7 @@ function handleKeyTypeChange() {
             style="margin-right: 10px"
             v-if="
               form.type === 'hash' ||
+              form.type === 'pathhash' ||
               form.type === 'stream' ||
               form.type === 'timeseries' ||
               (form.type === 'array' && arrayArsetMode)

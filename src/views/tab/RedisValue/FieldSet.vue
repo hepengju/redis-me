@@ -296,7 +296,10 @@ function open(data: FieldSetOpen) {
   }
   // Hash / VectorSet 元素名：wireFieldKey 为 base64，fieldKey 为展示用 UTF-8
   const wireKey = String(data.wireFieldKey || data.fieldKey || '')
-  if ((form.value.type === 'hash' || vectorsetType.value) && wireKey) {
+  if (
+    (form.value.type === 'hash' || form.value.type === 'pathhash' || vectorsetType.value) &&
+    wireKey
+  ) {
     form.value.wireFieldKey = wireKey
     form.value.fieldKey = meFormatViewValue(wireKey, 'utf8')
   }
@@ -467,7 +470,9 @@ function submit() {
         ? srcFieldWire.value
         : form.value.srcFieldValue
 
-    const useWireKey = (form.value.type === 'hash' || vectorsetType.value) && !!wireFieldKey
+    const useWireKey =
+      (form.value.type === 'hash' || form.value.type === 'pathhash' || vectorsetType.value) &&
+      !!wireFieldKey
 
     let fieldTtl = form.value.fieldTtl
     if (form.value.type === 'hash' && props.hashFieldTtlEnabled) {
@@ -491,6 +496,7 @@ function submit() {
         valFmt: timeseriesType.value ? 'utf8' : IPC_WIRE_FORMAT,
         includeFieldTtl: form.value.type === 'hash' ? props.hashFieldTtlEnabled : null,
         fieldTtl,
+        pathhashPath: form.value.type === 'pathhash' ? form.value.pathhashPath : null,
       })
       visible.value = false
       emit('success')
@@ -644,7 +650,9 @@ onUnmounted(() => window.removeEventListener('keydown', onEscapeKey, true))
       </div>
     </template>
     <el-form ref="formRef" class="field-set-form" :model="form" :rules="rules" label-position="top">
-      <el-form-item :label="t('fieldSet.fieldKey')" v-if="form.type === 'hash'">
+      <el-form-item
+        :label="t('fieldSet.fieldKey')"
+        v-if="form.type === 'hash' || form.type === 'pathhash'">
         <el-input v-model="form.fieldKey" disabled />
       </el-form-item>
       <el-form-item :label="t('fieldSet.timestamp')" v-if="timeseriesType">

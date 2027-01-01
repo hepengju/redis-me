@@ -83,7 +83,7 @@ function findScannedFieldRowIndex(rows: unknown[], type: string, row: ValueTable
     const name = typeof v === 'string' || typeof v === 'number' ? String(v) : ''
     return rows.findIndex(item => scannedRowObject(item)?.name === name)
   }
-  if (type === 'hash') {
+  if (type === 'hash' || type === 'pathhash') {
     const key = row.key ?? ''
     return rows.findIndex(item => scannedRowObject(item)?.key === key)
   }
@@ -241,7 +241,12 @@ export function formatFieldTtlTooltip(
 // Hash/Set/ZSet/Array/VectorSet：支持服务端扫描或精确勾选（Array→ARGET；VectorSet→VISMEMBER，无 MATCH）
 export function supportsFieldServerScan(type: string | undefined) {
   return (
-    type === 'hash' || type === 'set' || type === 'zset' || type === 'array' || type === 'vectorset'
+    type === 'hash' ||
+    type === 'set' ||
+    type === 'zset' ||
+    type === 'array' ||
+    type === 'vectorset' ||
+    type === 'pathhash'
   )
 }
 
@@ -257,7 +262,8 @@ export function supportsTableView(type: string | undefined) {
     type === 'vectorset' ||
     type === 'timeseries' ||
     type === 'topk' ||
-    type === 'trie'
+    type === 'trie' ||
+    type === 'pathhash'
   )
 }
 
@@ -268,7 +274,8 @@ export function supportsFieldRowRefresh(type: string | undefined) {
     type === 'list' ||
     type === 'zset' ||
     type === 'array' ||
-    type === 'vectorset'
+    type === 'vectorset' ||
+    type === 'pathhash'
   )
 }
 
@@ -334,6 +341,7 @@ export const KEY_TYPE_TO_GROUP: Record<string, string> = {
   tdigest: 'tdigest',
   // ipc 名 trie；命令文档分组是 suggestion（FT.SUG*），TYPE 原文是 trietype0
   trie: 'suggestion',
+  pathhash: 'pathhash',
 }
 
 // 扫描纯函数
@@ -346,6 +354,7 @@ function scannedRowMergeKey(type: string, item: unknown): unknown {
   switch (type) {
     case 'hash':
     case 'timeseries':
+    case 'pathhash':
       return row.key
     case 'zset':
       return row.value

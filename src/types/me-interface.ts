@@ -37,6 +37,8 @@ export interface ServerCapabilities {
   aclDryrunSupported: boolean
   aclSelectorSupported: boolean
   httlSupported: boolean
+  /** PathHash：Valkey 9.2 起内置。新建入口据此显示 */
+  pathhashSupported: boolean
   clusterDbSupported: boolean
   redisSearchSupported: boolean
   /** 连接时探测 MEMORY USAGE；不支持则列表、目录分析和内存页都不发这条命令 */

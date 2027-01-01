@@ -41,6 +41,7 @@ const share = reactive<AppMainShare>({
     aclDryrunSupported: false,
     aclSelectorSupported: false,
     httlSupported: false,
+    pathhashSupported: false,
     clusterDbSupported: false,
     redisSearchSupported: false,
     memoryUsageSupported: false,

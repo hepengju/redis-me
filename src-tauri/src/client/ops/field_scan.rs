@@ -828,9 +828,7 @@ fn field_scan_trie(
     bytes_format: &BytesFormat,
 ) -> AnyResult<Vec<RedisTrieItem>> {
     let meta = param.meta.as_ref();
-    let prefix = meta
-        .and_then(|m| m.trie_prefix.as_deref())
-        .unwrap_or("");
+    let prefix = meta.and_then(|m| m.trie_prefix.as_deref()).unwrap_or("");
     let fuzzy = meta.and_then(|m| m.trie_fuzzy).unwrap_or(false);
     let max = meta
         .and_then(|m| m.trie_max)
@@ -841,7 +839,10 @@ fn field_scan_trie(
     if fuzzy {
         cmd.arg("FUZZY");
     }
-    cmd.arg("WITHSCORES").arg("WITHPAYLOADS").arg("MAX").arg(max);
+    cmd.arg("WITHSCORES")
+        .arg("WITHPAYLOADS")
+        .arg("MAX")
+        .arg(max);
     let raw: Value = cmd.query(conn)?;
     parse_trie_sugget(raw, bytes_format)
 }
@@ -890,6 +891,17 @@ fn field_scan_0_get(
         ValueType::List => {
             let items = field_scan_list_page(conn, key, param, bytes_format, &mut cc)?;
             Some(serde_json::to_value(items)?)
+        }
+        // PathHash：未选路径列 PHPATHSCAN；选中后 PHSCAN。精确查询也在本页完成
+        _ if is_pathhash_type(&key_type) => {
+            let items = crate::client::ops::pathhash::field_scan_pathhash_page(
+                conn,
+                key,
+                param,
+                bytes_format,
+                &mut cc,
+            )?;
+            Some(items)
         }
         // Array：非精确走 ARSCAN 分页；精确时返回 None，由 field_scan_0_exact→ARGET 处理
         // （见 is_array_type；勿默认 ARGETRANGE）
@@ -1118,6 +1130,8 @@ fn resolve_field_scan_length(
     let len = if is_array_type(key_type) {
         // Array 元素数用 ARCOUNT（非 ARLEN）
         redis::cmd("ARCOUNT").arg(key).query(conn)?
+    } else if is_pathhash_type(key_type) {
+        crate::client::ops::pathhash::pathhash_path_count_len(conn, key)?
     } else {
         match key_type {
             ValueType::String => field_byte_len,
@@ -1286,6 +1300,7 @@ mod zset_score_range_tests {
                 trie_prefix: None,
                 trie_fuzzy: None,
                 trie_max: None,
+                pathhash_path: None,
             }),
             bytes_format: None,
             include_meta: None,
@@ -1386,6 +1401,7 @@ mod list_scan_range_tests {
                 trie_prefix: None,
                 trie_fuzzy: None,
                 trie_max: None,
+                pathhash_path: None,
             }),
             bytes_format: None,
             include_meta: None,

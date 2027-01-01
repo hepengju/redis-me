@@ -90,6 +90,7 @@ pub fn empty_meta() -> FieldScanMeta {
         trie_prefix: None,
         trie_fuzzy: None,
         trie_max: None,
+        pathhash_path: None,
     }
 }
 

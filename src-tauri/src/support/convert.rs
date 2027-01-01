@@ -6,7 +6,7 @@
 use crate::model::*;
 use crate::support::error::AppError;
 use crate::support::util::{
-    format_bytes, redis_value_to_bulk_bytes, redis_value_to_string, AnyResult,
+    AnyResult, format_bytes, redis_value_to_bulk_bytes, redis_value_to_string,
 };
 use anyhow::bail;
 use log::info;
@@ -84,6 +84,9 @@ pub fn to_key_type(key_type: &str) -> ValueType {
     } else if key_type.eq_ignore_ascii_case("array") {
         // 规范化为小写 "array"，与 TYPE 回复一致，便于 is_array_type 识别
         ValueType::Unknown("array".into())
+    } else if key_type.eq_ignore_ascii_case("pathhash") {
+        // 规范化为小写 "pathhash"，与 TYPE 回复一致，便于 is_pathhash_type 识别
+        ValueType::Unknown("pathhash".into())
     } else {
         key_type.into()
     }
@@ -132,7 +135,7 @@ pub fn is_sketch_value_type(t: &ValueType) -> bool {
 /// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
 pub fn is_opaque_value_type(t: &ValueType) -> bool {
-    if is_array_type(t) || is_sketch_value_type(t) {
+    if is_array_type(t) || is_pathhash_type(t) || is_sketch_value_type(t) {
         return false;
     }
     match t {
@@ -188,6 +191,12 @@ pub fn ts_timestamp_inc_one(ts: &str) -> String {
 /// 必须同步扩展本函数，否则会落入 `KeyTypeUnknown` / 静默走错分支。
 pub fn is_array_type(t: &ValueType) -> bool {
     matches!(t, ValueType::Unknown(s) if s.eq_ignore_ascii_case("array"))
+}
+
+/// Valkey 9.2 PathHash。redis-rs 尚无正式变体，`TYPE` 落到 `Unknown("pathhash")`。
+/// 所有 PathHash 读写分支必须经此函数，勿散落匹配字符串。
+pub fn is_pathhash_type(t: &ValueType) -> bool {
+    matches!(t, ValueType::Unknown(s) if s.eq_ignore_ascii_case("pathhash"))
 }
 
 /// 解析 Array 索引（十进制非负）；供 ARSET/ARGET/ARDEL 等使用
@@ -787,12 +796,16 @@ mod tests {
         )));
         assert!(!is_opaque_value_type(&to_key_type("hash")));
         assert!(!is_opaque_value_type(&to_key_type("array")));
+        assert!(!is_opaque_value_type(&to_key_type("pathhash")));
         assert!(!is_opaque_value_type(&to_key_type("topk")));
         assert!(!is_opaque_value_type(&ValueType::Unknown("none".into())));
         assert_eq!(redis_scan_type_name("bloom"), "MBbloom--");
         assert_eq!(redis_scan_type_name("hash"), "hash");
+        assert_eq!(redis_scan_type_name("pathhash"), "pathhash");
         assert!(is_array_type(&to_key_type("Array")));
         assert!(!is_array_type(&to_key_type("hash")));
+        assert!(is_pathhash_type(&to_key_type("PathHash")));
+        assert!(!is_pathhash_type(&to_key_type("hash")));
         assert_eq!(parse_array_index(" 12 ").unwrap(), 12);
         assert!(parse_array_index("-1").is_err());
         assert!(parse_array_index("1.5").is_err());
@@ -864,9 +877,11 @@ mod tests {
     /// FT.SUGGET 三元组：RESP2 分数是字符串，RESP3 是 Double；nil payload 为空串。
     #[test]
     fn trie_sugget_triples() {
-        assert!(parse_trie_sugget(Value::Array(vec![]), &BytesFormat::UTF8)
-            .unwrap()
-            .is_empty());
+        assert!(
+            parse_trie_sugget(Value::Array(vec![]), &BytesFormat::UTF8)
+                .unwrap()
+                .is_empty()
+        );
         let resp2 = Value::Array(vec![
             Value::BulkString(b"alice".to_vec()),
             Value::BulkString(b"0.45".to_vec()),
@@ -982,9 +997,11 @@ mod tests {
     /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。
     #[test]
     fn topk_list_pairs() {
-        assert!(parse_topk_list(Value::Array(vec![]), &BytesFormat::UTF8)
-            .unwrap()
-            .is_empty());
+        assert!(
+            parse_topk_list(Value::Array(vec![]), &BytesFormat::UTF8)
+                .unwrap()
+                .is_empty()
+        );
         let raw = Value::Array(vec![
             Value::BulkString(b"a".to_vec()),
             Value::Int(9),

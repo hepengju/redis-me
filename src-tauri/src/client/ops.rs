@@ -12,6 +12,7 @@ pub mod key_scan;
 pub mod migrate;
 pub mod migrate_payload;
 pub mod notify;
+pub mod pathhash;
 pub mod pubsub;
 pub mod search;
 pub mod sketch;

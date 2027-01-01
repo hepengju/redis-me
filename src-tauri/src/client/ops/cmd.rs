@@ -75,6 +75,13 @@ pub fn key_as_command_lines(conn: &mut impl Commands, key: &RedisKey) -> AnyResu
                 }
             }
         }
+        // PathHash：全量路径 + PHGETALL → PHMSET
+        _ if is_pathhash_type(&key_type) => {
+            let paths = crate::client::ops::pathhash::pathhash_read_all(conn, key)?;
+            format_phmset_command(key_bytes, &paths)
+                .map(|s| vec![s])
+                .unwrap_or_default()
+        }
         // Array：ARSCAN 全量 → ARMSET；见 is_array_type 升级注释
         _ if is_array_type(&key_type) => {
             let raw: Value = redis::cmd("ARSCAN")
@@ -257,6 +264,42 @@ pub fn get_field_as_command0(
                     stream_id: param.stream_id.clone(),
                 })?;
             format_xadd_command(key_bytes, id, fields)
+        }
+        // PathHash：单字段 PHSET；列路径时复制整条路径
+        _ if is_pathhash_type(&key_type) => {
+            let path = if let Some(path_wire) = param.pathhash_path.as_deref() {
+                parse_bytes(path_wire, &val_fmt)?
+            } else {
+                parse_bytes(&param.field_key, &val_fmt)?
+            };
+            if param.pathhash_path.is_some() {
+                let field_bytes = parse_bytes(&param.field_key, &val_fmt)?;
+                let value_bytes = crate::client::ops::pathhash::pathhash_field_get(
+                    &mut conn,
+                    &key,
+                    &path,
+                    &field_bytes,
+                )?
+                .ok_or_else(|| AppError::FieldNotFound {
+                    hash_key: param.field_key.clone(),
+                })?;
+                format_phset_command(key_bytes, &path, &[(field_bytes, value_bytes)]).ok_or_else(
+                    || AppError::Internal {
+                        message: "empty pathhash field".into(),
+                    },
+                )?
+            } else {
+                let raw: Value = redis::cmd("PHGETALL")
+                    .arg(&key)
+                    .arg(&path)
+                    .query(&mut conn)?;
+                let pairs = crate::client::ops::pathhash::parse_phgetall(raw)?;
+                format_phset_command(key_bytes, &path, &pairs).ok_or_else(|| {
+                    AppError::FieldNotFound {
+                        hash_key: param.field_key.clone(),
+                    }
+                })?
+            }
         }
         // Array：单槽 ARSET；见 is_array_type 升级注释
         _ if is_array_type(&key_type) => {

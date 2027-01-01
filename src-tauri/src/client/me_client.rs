@@ -85,6 +85,10 @@ pub trait MeClient: Send + Sync {
     // 按元素查询：Bloom / BloomFltr 走 BF.MEXISTS
     fn field_query(&self, param: RedisFieldQuery) -> AnyResult<Vec<RedisFieldQueryItem>>;
 
+    // PathHash：祖先路径 / PREFIX 计数
+    fn pathhash_prefixes(&self, param: RedisPathHashQuery) -> AnyResult<Vec<String>>;
+    fn pathhash_path_count(&self, param: RedisPathHashQuery) -> AnyResult<u64>;
+
     // RedisSearch
     fn search_index_names(&self) -> AnyResult<Vec<String>>;
     fn search_index_list(&self) -> AnyResult<Vec<SearchIndexInfo>>;

@@ -364,6 +364,8 @@ fn new_add(key: RedisKey, key_type: &str) -> RedisFieldAdd {
         cuckoo_nx: None,
         cms_width: None,
         cms_depth: None,
+        tdigest_compression: None,
+        pathhash_path: None,
         field_value_list: Vec::new(),
         stream_id: "*".into(),
         key_fmt: None,
