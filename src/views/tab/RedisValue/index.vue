@@ -128,6 +128,9 @@ import {
   type FieldScanViewState,
   type ValueTableRow,
 } from './helpers'
+import { usePathHashNav } from './pathhash-nav'
+import PathHashNav from './PathHashNav.vue'
+import PathHashPrefixes from './PathHashPrefixes.vue'
 import SketchDetail from './SketchDetail.vue'
 import TableArLastItems from './TableArLastItems.vue'
 import TableGroup from './TableGroup.vue'
@@ -172,19 +175,6 @@ const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
 const trieType = computed(() => 'trie' === redisValue.value?.type)
-const pathhashType = computed(() => 'pathhash' === redisValue.value?.type)
-// PathHash：null 列路径；字符串（含空串）进入该路径。wire 与 fieldScan 行 key 一致
-const pathhashSelected = ref<string | null>(null)
-const pathhashInPath = computed(() => pathhashType.value && pathhashSelected.value != null)
-const pathhashPathList = computed(() => pathhashType.value && pathhashSelected.value == null)
-const pathhashPrefixesVisible = ref(false)
-const pathhashPrefixesQuery = ref('')
-const pathhashPrefixesRows = ref<string[]>([])
-const pathhashPrefixesLoading = ref(false)
-const pathhashPrefixesQueried = ref(false)
-// 打开弹框时的路径 wire / 展示；未改查询串时沿用 wire，避免二进制路径被展示串改掉
-const pathhashPrefixesQueryWire = ref('')
-const pathhashPrefixesDisplay0 = ref('')
 const sketchType = computed(() => isSketchType(redisValue.value?.type))
 const tdigestType = computed(() => isTdigestType(redisValue.value?.type))
 const cmsType = computed(() => redisValue.value?.type === 'cms')
@@ -193,6 +183,23 @@ const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
 const showValueTools = computed(
   () => !placeholderType.value && !sketchType.value && !tdigestType.value,
 )
+const pathhashNav = usePathHashNav({
+  type: computed(() => redisValue.value?.type),
+  displayBytesFormat: () => displayBytesFormat.value,
+  wireDisplay: raw => wireDisplay(raw),
+  fieldKeyword: () => fieldKeyword.value,
+})
+const {
+  pathhashType,
+  pathhashSelected,
+  pathhashInPath,
+  pathhashPathList,
+  prefixesVisible: pathhashPrefixesVisible,
+  prefixesQuery: pathhashPrefixesQuery,
+  prefixesRows: pathhashPrefixesRows,
+  prefixesLoading: pathhashPrefixesLoading,
+  prefixesQueried: pathhashPrefixesQueried,
+} = pathhashNav
 const canEditRow = computed(
   () => canEdit.value && supportsFieldEdit(redisValue.value?.type) && !pathhashPathList.value,
 )
@@ -963,7 +970,7 @@ function resetParam() {
   zsetScoreMax.value = ''
   trieFuzzy.value = false
   trieMax.value = TRIE_DEFAULT_MAX
-  pathhashSelected.value = null
+  pathhashNav.reset()
   vectorsetSample.value = true
   tsMin.value = ''
   tsMax.value = ''
@@ -1417,70 +1424,24 @@ function fieldAdd() {
     ...(isTs
       ? { fieldValueList: [{ fieldKey: '*', fieldValue: '0', fieldScore: 0, fieldTtl: -1 }] }
       : {}),
-    ...(rv.type === 'pathhash'
-      ? {
-          pathhashPath: pathhashSelected.value != null ? wireDisplay(pathhashSelected.value) : '',
-          pathhashPathWire: pathhashSelected.value ?? '',
-        }
-      : {}),
+    ...(rv.type === 'pathhash' ? pathhashNav.addDraft() : {}),
   })
 }
 
 function enterPathhashPath(path: string) {
-  pathhashSelected.value = path
+  pathhashNav.enterPath(path)
   fieldKeyword.value = ''
   fieldExact.value = false
   void restartFieldScan()
 }
 function leavePathhashPath() {
-  pathhashSelected.value = null
+  pathhashNav.leavePath()
   fieldKeyword.value = ''
   fieldExact.value = false
   void restartFieldScan()
 }
-async function queryPathhashPrefixes() {
-  const conn = share.conn
-  const key = share.redisKey
-  if (!conn || !key) return
-  pathhashPrefixesLoading.value = true
-  try {
-    const display = pathhashPrefixesQuery.value
-    const keepWire =
-      pathhashPrefixesQueryWire.value !== '' && display === pathhashPrefixesDisplay0.value
-    const query = keepWire
-      ? pathhashPrefixesQueryWire.value
-      : meViewToWire(display, displayBytesFormat.value)
-    pathhashPrefixesRows.value = await meCommands.pathhashPrefixes(conn.id, {
-      key,
-      query,
-      valFmt: IPC_WIRE_FORMAT,
-    })
-    pathhashPrefixesQueried.value = true
-  } catch (e) {
-    meErr(e instanceof Error ? e.message : String(e))
-  } finally {
-    pathhashPrefixesLoading.value = false
-  }
-}
-function openPathhashPrefixes() {
-  if (pathhashSelected.value != null) {
-    pathhashPrefixesQueryWire.value = pathhashSelected.value
-    pathhashPrefixesQuery.value = wireDisplay(pathhashSelected.value)
-  } else {
-    pathhashPrefixesQueryWire.value = ''
-    pathhashPrefixesQuery.value = fieldKeyword.value
-  }
-  pathhashPrefixesDisplay0.value = pathhashPrefixesQuery.value
-  pathhashPrefixesRows.value = []
-  pathhashPrefixesQueried.value = false
-  pathhashPrefixesVisible.value = true
-  // 空路径的展示和 wire 都是空串，进入路径后仍要立刻查祖先
-  if (pathhashSelected.value != null || pathhashPrefixesQuery.value) {
-    void queryPathhashPrefixes()
-  }
-}
 function enterPathhashPrefix(path: string) {
-  pathhashPrefixesVisible.value = false
+  pathhashNav.closePrefixes()
   enterPathhashPath(path)
 }
 async function deletePathhashSubpaths(row: ValueTableRow) {
@@ -2727,25 +2688,23 @@ onUnmounted(() => {
                 clearable />
             </div>
 
-            <!-- PathHash：返回路径列表 / 当前路径。路径是字节串，不按分隔符拆成面包屑 -->
-            <el-button v-if="pathhashInPath" @click="leavePathhashPath" style="margin-left: 10px">
-              {{ t('redisValue.pathhashBack') }}
-            </el-button>
-            <el-text v-if="pathhashInPath" truncated style="margin-left: 8px; max-width: 240px">
-              {{
+            <PathHashNav
+              section="browse"
+              :in-path="pathhashInPath"
+              :path-text="
                 pathhashSelected ? wireDisplay(pathhashSelected) : t('redisValue.pathhashEmptyPath')
-              }}
-            </el-text>
+              "
+              :show-prefixes="pathhashType"
+              @back="leavePathhashPath" />
 
             <!-- 右侧更多+插入行 -->
             <div class="table-toolbar-actions">
-              <!-- PathHash 祖先查询：放右侧，避免随前缀框和当前路径宽度左右挪 -->
-              <el-button
-                v-if="pathhashType"
-                style="margin-left: 10px"
-                @click="openPathhashPrefixes">
-                {{ t('redisValue.pathhashPrefixes') }}
-              </el-button>
+              <PathHashNav
+                section="prefixes"
+                :in-path="pathhashInPath"
+                path-text=""
+                :show-prefixes="pathhashType"
+                @prefixes="pathhashNav.openPrefixes" />
               <!-- VectorSet 浏览模式：随机采样 / 范围查询 -->
               <el-segmented
                 v-if="vectorsetType"
@@ -3288,31 +3247,16 @@ onUnmounted(() => {
     <KeyRename ref="keyRenameRef" />
     <CommandHelp ref="commandHelpRef" />
 
-    <!-- 本域弹窗：OBJECT / key_info / ZRANK / 自定义编解码 -->
-    <el-dialog
+    <!-- 本域弹窗：OBJECT / key_info / ZRANK / 自定义编解码 / PathHash 祖先 -->
+    <PathHashPrefixes
       v-model="pathhashPrefixesVisible"
-      :title="t('redisValue.pathhashPrefixes')"
-      width="480px">
-      <el-input
-        v-model="pathhashPrefixesQuery"
-        :placeholder="t('redisValue.pathhashPrefixesPlaceholder')"
-        clearable
-        @keyup.enter="queryPathhashPrefixes" />
-      <el-empty
-        v-if="
-          pathhashPrefixesQueried && !pathhashPrefixesLoading && pathhashPrefixesRows.length === 0
-        "
-        :description="t('redisValue.pathhashPrefixesEmpty')" />
-      <div v-else v-loading="pathhashPrefixesLoading" style="margin-top: 12px">
-        <div
-          v-for="(item, idx) in pathhashPrefixesRows"
-          :key="idx"
-          style="padding: 4px 0; cursor: pointer"
-          @click="enterPathhashPrefix(item)">
-          {{ item ? wireDisplay(item) : t('redisValue.pathhashEmptyPath') }}
-        </div>
-      </div>
-    </el-dialog>
+      v-model:query="pathhashPrefixesQuery"
+      :rows="pathhashPrefixesRows"
+      :loading="pathhashPrefixesLoading"
+      :queried="pathhashPrefixesQueried"
+      :display-path="wireDisplay"
+      @query="pathhashNav.queryPrefixes"
+      @pick="enterPathhashPrefix" />
     <TableInfo ref="tableInfoRef" />
     <TableTsChart ref="tableTsChartRef" />
     <CustomCodec v-model="customCodecVisible" />
