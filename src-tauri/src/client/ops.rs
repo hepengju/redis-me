@@ -14,6 +14,7 @@ pub mod migrate_payload;
 pub mod notify;
 pub mod pubsub;
 pub mod search;
+pub mod sketch;
 pub mod stream_batch;
 pub mod vector;
 pub mod workbench;

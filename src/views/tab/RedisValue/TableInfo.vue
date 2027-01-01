@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // #region 导入
-// 键元信息弹框：key_info（ARINFO / VINFO / TS.INFO / TOPK.INFO）/ OBJECT / ZRANK 共用。
+// 键元信息弹框：key_info（ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO）/ OBJECT / ZRANK 共用。
 // - keyinfo：标题用原命令名，两列 field/value
 // - object|zrank：命令 / 项目 / 值 三列（object 另含 tip / 不可用提示）
 import { computed, inject, ref } from 'vue'

@@ -15,6 +15,12 @@ import {
   type ViewBytesFormat,
 } from '@/utils/codec/format'
 import {
+  BLOOM_DEFAULT_CAPACITY,
+  BLOOM_DEFAULT_ERROR_RATE,
+  isBloomType,
+  validateBloomReserve,
+} from '@/utils/redis/bloom'
+import {
   keyTypeAddList,
   meType,
   toKeyTypeLabel,
@@ -83,6 +89,10 @@ const initForm = computed(() => ({
   topkK: TOPK_DEFAULT_K as number | null,
   // Trie：FT.SUGADD INCR，已有词条累加分数
   trieIncr: false,
+  // Bloom / BloomFltr 新建键：BF.RESERVE
+  bloomErrorRate: BLOOM_DEFAULT_ERROR_RATE as number | null,
+  bloomCapacity: BLOOM_DEFAULT_CAPACITY as number | null,
+  bloomExpandable: true,
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
@@ -95,6 +105,7 @@ const vectorsetType = computed(() => form.value.type === 'vectorset')
 const timeseriesType = computed(() => form.value.type === 'timeseries')
 const topkType = computed(() => form.value.type === 'topk')
 const trieType = computed(() => form.value.type === 'trie')
+const bloomType = computed(() => isBloomType(form.value.type))
 // TopK 增量、Trie 分数默认 1；ZSet 分数默认 0
 const defaultFieldScore = () => (topkType.value || trieType.value ? 1 : 0)
 function resetFieldScore() {
@@ -110,6 +121,8 @@ const rules = computed(() => ({
   'key.key': [{ required: true, message: t('fieldAdd.keyRequired') }],
   type: [{ required: true, message: t('fieldAdd.typeRequired') }],
   topkK: [{ required: true, message: t('fieldAdd.topkKRequired') }],
+  bloomErrorRate: [{ required: true, message: t('fieldAdd.bloomErrorRateInvalid') }],
+  bloomCapacity: [{ required: true, message: t('fieldAdd.bloomCapacityInvalid') }],
   ttl: [
     { required: true, message: t('fieldAdd.ttlRequired') },
     {
@@ -338,12 +351,42 @@ function submit() {
       if ((!isNewKey || fieldValueList.length) && !checkTopkItems(fieldValueList)) return
     }
     if (trieType.value && !checkTrieItems(fieldValueList)) return
+    if (bloomType.value) {
+      if (form.value.mode === 'key') {
+        const reserveError = validateBloomReserve(
+          form.value.bloomErrorRate,
+          form.value.bloomCapacity,
+        )
+        if (reserveError) {
+          meErr(
+            t(
+              reserveError === 'errorRate'
+                ? 'fieldAdd.bloomErrorRateInvalid'
+                : 'fieldAdd.bloomCapacityInvalid',
+            ),
+          )
+          return
+        }
+      }
+      const isNewKey = form.value.mode === 'key'
+      if (isNewKey) fieldValueList = fieldValueList.filter(item => item.fieldValue)
+      else if (!fieldValueList.some(item => item.fieldValue)) {
+        meErr(t('fieldAdd.elementRequired'))
+        return
+      }
+    }
 
     isSaving.value = true
     try {
-      const { vectorText: _vectorText, attrsText: _attrsText, ...fieldAddRest } = form.value
+      const {
+        vectorText: _vectorText,
+        attrsText: _attrsText,
+        bloomExpandable,
+        ...fieldAddRest
+      } = form.value
       const redisKey = await meCommands.fieldAdd(share.conn!.id, {
         ...fieldAddRest,
+        bloomNonscaling: bloomType.value ? !bloomExpandable : null,
         key,
         value,
         vector,
@@ -369,6 +412,7 @@ const hint = computed(() => {
   if (form.value.type === 'stream') return t('fieldAdd.streamHint')
   if (topkType.value) return t('fieldAdd.topkHint')
   if (trieType.value) return t('fieldAdd.trieHint')
+  if (bloomType.value && form.value.mode === 'key') return t('fieldAdd.bloomHint')
   if (form.value.type === 'timeseries') return t('fieldAdd.timeseriesHint')
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
@@ -479,6 +523,42 @@ function handleKeyTypeChange() {
       <el-form-item v-if="form.mode === 'field' && trieType">
         <el-checkbox v-model="form.trieIncr">{{ t('fieldAdd.trieIncr') }}</el-checkbox>
       </el-form-item>
+
+      <!-- Bloom / BloomFltr 新建键：错误率、容量均分剩余宽度，可扩展只占自身宽度 -->
+      <div class="bloom-reserve" v-if="form.mode === 'key' && bloomType">
+        <el-form-item
+          class="bloom-reserve-field"
+          :label="t('fieldAdd.bloomErrorRate')"
+          prop="bloomErrorRate">
+          <el-input-number
+            v-model="form.bloomErrorRate"
+            :controls="false"
+            :min="0"
+            :max="1"
+            :step="0.01"
+            align="left"
+            style="width: 100%" />
+        </el-form-item>
+        <el-form-item
+          class="bloom-reserve-field"
+          :label="t('fieldAdd.bloomCapacity')"
+          prop="bloomCapacity">
+          <el-input-number
+            v-model="form.bloomCapacity"
+            :controls="false"
+            :min="1"
+            :precision="0"
+            align="left"
+            style="width: 100%" />
+        </el-form-item>
+        <!-- 空标签占位，让复选框和左侧输入框对齐；文字跟在勾选框右侧 -->
+        <el-form-item class="bloom-reserve-check">
+          <template #label>&nbsp;</template>
+          <el-checkbox v-model="form.bloomExpandable" class="bloom-expandable">
+            {{ t('fieldAdd.bloomExpandable') }}
+          </el-checkbox>
+        </el-form-item>
+      </div>
 
       <!-- TopK 新建键：其余参数用服务端默认值 -->
       <el-form-item
@@ -646,6 +726,22 @@ function handleKeyTypeChange() {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   line-height: 1.4;
+}
+.bloom-reserve {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.bloom-reserve-field {
+  flex: 1;
+  min-width: 0;
+}
+.bloom-reserve-check {
+  flex: none;
+}
+// 与同行输入框同高，文字在勾选框右侧
+.bloom-expandable {
+  height: 32px;
 }
 .label-hint {
   margin-left: 6px;

@@ -225,6 +225,7 @@ fn tauri_specta_commands() -> Commands<tauri::Wry> {
         zset_range,
         ar_last_items,
         key_info,
+        field_query,
         search_index_names,
         search_index_list,
         search_query,

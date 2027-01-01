@@ -79,8 +79,11 @@ pub trait MeClient: Send + Sync {
     fn v_setattr(&self, param: RedisVAttr) -> AnyResult<()>;
     fn v_sim(&self, param: RedisVSim) -> AnyResult<Vec<RedisVSimItem>>;
 
-    // 键的 INFO 元数据：ARINFO / VINFO / TS.INFO / TOPK.INFO
+    // 键的 INFO 元数据：ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO
     fn key_info(&self, key: RedisKey) -> AnyResult<Vec<RedisKeyInfoItem>>;
+
+    // 按元素查询：Bloom / BloomFltr 走 BF.MEXISTS
+    fn field_query(&self, param: RedisFieldQuery) -> AnyResult<Vec<RedisFieldQueryItem>>;
 
     // RedisSearch
     fn search_index_names(&self) -> AnyResult<Vec<String>>;

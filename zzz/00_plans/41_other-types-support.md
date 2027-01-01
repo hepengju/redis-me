@@ -1,6 +1,6 @@
 # 41. 其他类型支持
 
-> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 起未开始  
+> **实现状态**：41.1 识别类型已完成（`0b31943e`，颜色与顺序见 `9f5fb3c8`）；41.2 TopK 已完成；41.3 Trie 已完成；41.4 Bloom / BloomFltr 已完成；41.5 起未开始  
 > **关联 backlog**：[`docs/zh/changelog/future.md`](../../docs/zh/changelog/future.md)「Bloom 家族：至少能识别类型、打开 INFO/成员，避免点开就报错」  
 > **对标**：INFO 对齐 [`18_array-type-support.md`](./18_array-type-support.md) / [`30_timeseries-support.md`](./30_timeseries-support.md)；Trie 的 `FT.SUG*` 是 [`33_redisearch-support.md`](./33_redisearch-support.md) 当时没做的部分  
 > **造数**：[`zzz/02_seed/seed_types.py`](../02_seed/seed_types.py) 的 `seed_bloom` / `seed_trie`  
@@ -198,15 +198,14 @@ Redis 侧的回复格式在 Redis 8.10 上用 RESP2 和 RESP3 实测过；Valkey
 - 新建键：至少一条词条和分数。Valkey 连接不显示入口。
 - 实测删掉最后一条后键消失；界面按键删除收尾，避免再 fieldScan 弹出键不存在。
 
-### 41.4 Bloom / BloomFltr
+### 41.4 Bloom / BloomFltr（已完成）
 
-- 搭起后续类型共用的骨架：`RedisValue/` 下新增详情组件，承载 INFO 表、查询框和本次查询记录。查询记录只留在界面上，并注明这不是全部成员。
-- `index.vue` 在 `placeholderType` 旁加分支。不处理的话，`applyDefaultViewType` 会把这些类型落到 JSON 编辑器，显示 `[]`。
-- 新增按元素查询的 IPC，统一返回「元素 + 是否命中 + 计数」，先接 `BF.MEXISTS`。
-- 界面：INFO + 输入元素查是否存在，结果写「可能存在 / 不存在」。`BF.CARD` 在旧模块上不存在，长度取 INFO 字段更稳。
-- 写入：`BF.INSERT … NOCREATE ITEMS`。`field_add0` 在 `mode=field` 时不查键是否存在，用 `NOCREATE` 避免键过期后被悄悄重建成默认参数。
-- 新建键：`BF.RESERVE`，表单填错误率、容量、是否可扩展。
-- BloomFltr 共用实现，有 Valkey 环境时实测。新建入口里 Valkey 只给 BloomFltr，Redis 不给 BloomFltr。
+- 骨架：`SketchDetail.vue` 顶栏左侧输入框（内嵌搜索图标，回车或点击查询），右侧 `BF.INFO`+插入。未查询时空态为「布隆过滤器无法列出成员，可查询元素是否存在」；查询后改成此次查询记录表，并注明不是全部成员。`BF.INFO` 点开现有键信息弹框。
+- `index.vue` 在 `placeholderType` 旁加 sketch 分支，避免落到 JSON 编辑器显示 `[]`。底栏隐藏编码、复制值和 JSON/表格切换。
+- 查询 IPC `field_query` 统一返回「元素 + 是否命中 + 计数」，先接 `BF.MEXISTS`。RESP2 的 0/1 与 RESP3 的布尔、整数都能收。
+- 长度取 `BF.INFO` 的 `Number of items inserted`。
+- 写入：`BF.INSERT … NOCREATE ITEMS`。新建键：`BF.RESERVE`，错误率、容量、是否可扩展同一行；元素可留空。
+- BloomFltr 共用实现。新建入口里 Redis 给 Bloom、Valkey 给 BloomFltr。Valkey 环境待手测。
 
 ### 41.5 Cuckoo / CMS
 

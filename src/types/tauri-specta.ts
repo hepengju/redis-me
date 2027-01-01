@@ -57,6 +57,7 @@ export const commands = {
 	zsetRange: (id: string, param: RedisZsetRange_Deserialize, options?: InvokeOptions) => typedError<RedisZsetRangeItem[], string>(__TAURI_INVOKE("zset_range", { id, param }, options)),
 	arLastItems: (id: string, param: RedisArLastItems_Deserialize, options?: InvokeOptions) => typedError<RedisArLastItemsItem_Serialize[], string>(__TAURI_INVOKE("ar_last_items", { id, param }, options)),
 	keyInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisKeyInfoItem[], string>(__TAURI_INVOKE("key_info", { id, key }, options)),
+	fieldQuery: (id: string, param: RedisFieldQuery_Deserialize, options?: InvokeOptions) => typedError<RedisFieldQueryItem_Serialize[], string>(__TAURI_INVOKE("field_query", { id, param }, options)),
 	searchIndexNames: (id: string, options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("search_index_names", { id }, options)),
 	searchIndexList: (id: string, options?: InvokeOptions) => typedError<SearchIndexInfo[], string>(__TAURI_INVOKE("search_index_list", { id }, options)),
 	searchQuery: (id: string, param: SearchQueryParam, options?: InvokeOptions) => typedError<SearchQueryResult_Serialize, string>(__TAURI_INVOKE("search_query", { id, param }, options)),
@@ -714,6 +715,12 @@ export type RedisFieldAdd_Deserialize = {
 	topkK?: number | null,
 	/**  Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖 */
 	trieIncr?: boolean | null,
+	/**  Bloom / BloomFltr 新建键：`BF.RESERVE` 错误率，须在 (0, 1) */
+	bloomErrorRate?: number | null,
+	/**  Bloom / BloomFltr 新建键：`BF.RESERVE` 容量，须为正整数 */
+	bloomCapacity?: number | null,
+	/**  Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容 */
+	bloomNonscaling?: boolean | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -740,6 +747,12 @@ export type RedisFieldAdd_Serialize = {
 	topkK: number | null,
 	/**  Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖 */
 	trieIncr: boolean | null,
+	/**  Bloom / BloomFltr 新建键：`BF.RESERVE` 错误率，须在 (0, 1) */
+	bloomErrorRate: number | null,
+	/**  Bloom / BloomFltr 新建键：`BF.RESERVE` 容量，须为正整数 */
+	bloomCapacity: number | null,
+	/**  Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容 */
+	bloomNonscaling: boolean | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -809,6 +822,42 @@ export type RedisFieldGet_Serialize = {
 	fieldValue: string,
 	/**  为 true 时对 Hash 执行 HTTL；默认 false */
 	includeFieldTtl: boolean | null,
+	valFmt: BytesFormat | null,
+};
+
+export type RedisFieldQuery = RedisFieldQuery_Serialize | RedisFieldQuery_Deserialize;
+
+export type RedisFieldQueryItem = RedisFieldQueryItem_Serialize | RedisFieldQueryItem_Deserialize;
+
+export type RedisFieldQueryItem_Deserialize = {
+	/**  元素 wire，与入参 items 对应 */
+	value: string,
+	/**  Bloom：可能存在 / 不存在 */
+	exists: boolean,
+	/**  估算计数；当前类型没有计数时为 None */
+	count?: number | null,
+};
+
+export type RedisFieldQueryItem_Serialize = {
+	/**  元素 wire，与入参 items 对应 */
+	value: string,
+	/**  Bloom：可能存在 / 不存在 */
+	exists: boolean,
+	/**  估算计数；当前类型没有计数时为 None */
+	count: number | null,
+};
+
+export type RedisFieldQuery_Deserialize = {
+	key: RedisKey_Deserialize,
+	/**  元素 wire，与 fieldScan 行 value 一致 */
+	items: string[],
+	valFmt?: BytesFormat | null,
+};
+
+export type RedisFieldQuery_Serialize = {
+	key: RedisKey_Serialize,
+	/**  元素 wire，与 fieldScan 行 value 一致 */
+	items: string[],
 	valFmt: BytesFormat | null,
 };
 

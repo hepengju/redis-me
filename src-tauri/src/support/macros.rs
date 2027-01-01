@@ -144,6 +144,10 @@ macro_rules! me_client_forwards {
             $crate::client::ops::info::key_info0(self.get_conn()?, key)
         }
 
+        fn field_query(&self, param: RedisFieldQuery) -> AnyResult<Vec<RedisFieldQueryItem>> {
+            $crate::client::ops::sketch::field_query0(self.get_conn()?, param)
+        }
+
         fn v_getattr(&self, param: RedisVAttr) -> AnyResult<String> {
             $crate::client::ops::vector::v_getattr0(self.get_conn()?, param)
         }

@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import i18n from '@/locales'
 import type { FieldScanResult } from '@/types/tauri-specta'
 import { meHumanSeconds } from '@/utils/app/util'
+import { isBloomType } from '@/utils/redis/bloom'
 import { formatUtcOffset, meTtlAlignAt, meTtlFromAt, meTtlToAt } from '@/utils/redis/ttl'
 
 const t = i18n.global.t
@@ -258,6 +259,11 @@ export function supportsTableView(type: string | undefined) {
   )
 }
 
+// 列不出成员：主区走 INFO + 按元素查询。Bloom / BloomFltr 先接上
+export function isSketchType(type: string | undefined) {
+  return isBloomType(type)
+}
+
 // field_get 可单行刷新的表格类型（TimeSeries 无 field_get；改后整表 refresh）
 export function supportsFieldRowRefresh(type: string | undefined) {
   return (
@@ -269,14 +275,14 @@ export function supportsFieldRowRefresh(type: string | undefined) {
   )
 }
 
-// 行可编辑（Stream / TopK / Trie 只能查看；Trie 读不回原始分数，不能预填）
+// 行可编辑（Stream / TopK / Trie / Bloom 只能查看；Trie 读不回原始分数，不能预填）
 export function supportsFieldEdit(type: string | undefined) {
-  return type !== 'stream' && type !== 'topk' && type !== 'trie'
+  return type !== 'stream' && type !== 'topk' && type !== 'trie' && !isSketchType(type)
 }
 
-// 行可删除（TopK 没有按元素删除的命令）
+// 行可删除（TopK / Bloom 没有按元素删除的命令）
 export function supportsFieldDelete(type: string | undefined) {
-  return type !== 'topk'
+  return type !== 'topk' && !isSketchType(type)
 }
 
 // 走 key_info 的类型 → INFO 命令名，与后端 info.rs 的 key_info_cmd 一致
@@ -285,6 +291,8 @@ export const KEY_INFO_COMMAND: Record<string, string> = {
   vectorset: 'VINFO',
   timeseries: 'TS.INFO',
   topk: 'TOPK.INFO',
+  bloom: 'BF.INFO',
+  bloomfltr: 'BF.INFO',
 }
 
 // string / json：仅 JSON 编辑器，无表格/字段扫描

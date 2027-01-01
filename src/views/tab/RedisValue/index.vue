@@ -121,11 +121,13 @@ import {
   supportsFieldEdit,
   supportsFieldRowRefresh,
   supportsFieldServerScan,
+  isSketchType,
   supportsTableView,
   toViewState,
   type FieldScanViewState,
   type ValueTableRow,
 } from './helpers'
+import SketchDetail from './SketchDetail.vue'
 import TableArLastItems from './TableArLastItems.vue'
 import TableGroup from './TableGroup.vue'
 import TableHashKeys from './TableHashKeys.vue'
@@ -168,7 +170,10 @@ const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
 const topkType = computed(() => 'topk' === redisValue.value?.type)
 const trieType = computed(() => 'trie' === redisValue.value?.type)
+const sketchType = computed(() => isSketchType(redisValue.value?.type))
 const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
+// 未知类型和 Bloom 没有可复制、美化或改编码的原始内容
+const showValueTools = computed(() => !placeholderType.value && !sketchType.value)
 const canEditRow = computed(() => canEdit.value && supportsFieldEdit(redisValue.value?.type))
 const canDeleteRow = computed(() => canEdit.value && supportsFieldDelete(redisValue.value?.type))
 const canCopyAsCommand = computed(() => supportsCopyAsCommand(redisValue.value?.type))
@@ -2043,10 +2048,13 @@ async function runFieldPop(mode: string) {
   meOk(tip)
   await restartFieldScan()
 }
+function openSketchInfo() {
+  tableInfoRef.value?.open('keyinfo', { command: keyInfoCommand.value })
+}
 function onPopCommand(command: string) {
-  // ARINFO / VINFO / TS.INFO / TOPK.INFO 等只读扩展走工具栏「更多」，下拉项用原命令名
+  // ARINFO / VINFO / TS.INFO / TOPK.INFO / BF.INFO 等只读扩展；Bloom 主区按钮也走这里
   if (command === 'KEYINFO') {
-    tableInfoRef.value?.open('keyinfo', { command: keyInfoCommand.value })
+    openSketchInfo()
     return
   }
   if (command === 'TSCHART') {
@@ -2117,7 +2125,7 @@ const textLength = computed(() => {
   if (stringType.value) {
     return t('redisValue.textLength') + rv.length
   }
-  if (rv.length <= 0) return ''
+  // 键还在就显示总数，含 0。Hash/Set 等删空后键会消失；TopK / TimeSeries / Bloom 可以空着还在
   return t('redisValue.totalCount') + rv.length
 })
 /** Array：ARLEN，与「总数」分开展示，中间用 el-divider */
@@ -2158,7 +2166,7 @@ const fieldFooterTotalText = computed(() => {
 const showPartialLoadedAlert = computed(() => showMore.value && viewType.value === 'json')
 const textEntries = computed(() => {
   const rv = redisValue.value
-  if (!rv || jsonType.value || stringType.value || placeholderType.value) return ''
+  if (!rv || jsonType.value || stringType.value || !showValueTools.value) return ''
   // 表格视图的 已加载/筛选 已集中到 MeTable footer 总数文案，底栏不重复
   if (viewType.value === 'table') return ''
   // json 视图部分加载提示条已含总数与已加载，底栏不重复
@@ -2252,7 +2260,7 @@ onUnmounted(() => {
                 <el-dropdown-item command="copyKey">
                   <me-icon icon="el-icon-document-copy" :name="t('keyTree.copyKey')" />
                 </el-dropdown-item>
-                <el-dropdown-item v-if="!placeholderType" command="copyValue">
+                <el-dropdown-item v-if="showValueTools" command="copyValue">
                   <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyValue')" />
                 </el-dropdown-item>
                 <el-dropdown-item
@@ -2367,6 +2375,14 @@ onUnmounted(() => {
         </el-alert>
         <!-- 没有内容视图的类型：只认出类型，详情以后再做 -->
         <el-empty v-if="placeholderType" :description="t('redisValue.noValueView')" />
+
+        <!-- Bloom / BloomFltr：按元素查询；INFO 点开弹框 -->
+        <SketchDetail
+          v-else-if="sketchType"
+          :can-edit="canEdit"
+          :info-command="keyInfoCommand"
+          @insert="fieldAdd"
+          @info="openSketchInfo" />
 
         <!-- json显示；auto 按内容特征推 json/yaml/markdown；识别中用半透明 loading 盖在 Hex 上 -->
         <me-code
@@ -2834,7 +2850,7 @@ onUnmounted(() => {
         <div class="me-flex" style="align-items: center">
           <!-- 美化/复制：不可美化时不展示，避免与「关闭」同色混淆。空面板没有可复制的值 -->
           <me-icon
-            v-if="prettyEnabled && !placeholderType"
+            v-if="prettyEnabled && showValueTools"
             placement="top-start"
             :info="t('redisValue.prettyHint')"
             class="icon-btn"
@@ -2843,7 +2859,7 @@ onUnmounted(() => {
             @click="isPretty = !isPretty" />
 
           <me-icon
-            v-if="!placeholderType"
+            v-if="showValueTools"
             style="font-size: 18px; margin-left: 5px"
             :info="t('redisValue.copyValue')"
             class="icon-btn"
@@ -2921,10 +2937,7 @@ onUnmounted(() => {
           <el-text v-if="textTopkK"> {{ textTopkK }} </el-text>
         </div>
 
-        <div
-          v-if="!placeholderType"
-          class="me-flex"
-          style="position: relative; align-items: center">
+        <div v-if="showValueTools" class="me-flex" style="position: relative; align-items: center">
           <!-- 底栏贴底：下拉固定向上，避免翻到窗口外 -->
           <el-select
             v-model="bytesFormat"
@@ -2994,7 +3007,7 @@ onUnmounted(() => {
             v-model="viewType"
             :options="viewTypeList"
             @change="onViewTypeChange"
-            v-if="!(stringType || jsonType)">
+            v-if="supportsTableView(redisValue?.type)">
             <template #default="scope">
               <me-icon
                 :name="t('redisValue.jsonView')"

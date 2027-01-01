@@ -96,12 +96,20 @@ pub fn redis_scan_type_name(scan_type: &str) -> String {
         .unwrap_or_else(|| scan_type.to_string())
 }
 
-/// 没有内容视图的类型：除 TopK / Trie 外的 Bloom 家族、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
+/// Redis Bloom 与 Valkey BloomFltr 共用 BF.*，界面实现也共用。
+pub fn is_bloom_value_type(t: &ValueType) -> bool {
+    matches!(
+        t,
+        ValueType::BloomFilterRedis | ValueType::BloomFilterValKey
+    )
+}
+
+/// 没有内容视图的类型：除 TopK / Trie / Bloom / BloomFltr 外的 Bloom 家族，以及 redis-rs 不认识的模块名。
 /// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
 /// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
 pub fn is_opaque_value_type(t: &ValueType) -> bool {
-    if is_array_type(t) {
+    if is_array_type(t) || is_bloom_value_type(t) {
         return false;
     }
     match t {
@@ -433,6 +441,34 @@ pub fn parse_trie_sugget(raw: Value, format: &BytesFormat) -> AnyResult<Vec<Redi
     Ok(items)
 }
 
+/// `BF.MEXISTS` 回复：RESP2 为 0/1，RESP3 为布尔或整数。
+pub fn parse_bf_mexists(raw: Value) -> AnyResult<Vec<bool>> {
+    let arr = match raw {
+        Value::Array(arr) => arr,
+        other => bail!(AppError::Internal {
+            message: format!("unexpected BF.MEXISTS reply: {:?}", other)
+        }),
+    };
+    arr.into_iter().map(redis_flag).collect()
+}
+
+fn redis_flag(value: Value) -> AnyResult<bool> {
+    match value {
+        Value::Boolean(v) => Ok(v),
+        Value::Int(v) => Ok(v != 0),
+        Value::BulkString(bytes) => match bytes.as_slice() {
+            b"0" => Ok(false),
+            b"1" => Ok(true),
+            _ => bail!(AppError::Internal {
+                message: format!("unexpected BF.MEXISTS flag: {:?}", bytes)
+            }),
+        },
+        other => bail!(AppError::Internal {
+            message: format!("unexpected BF.MEXISTS flag: {:?}", other)
+        }),
+    }
+}
+
 /// `TOPK.LIST key WITHCOUNT` → 元素和估算计数，保持服务端的降序。
 /// RESP2 / RESP3 都是扁平数组 `[item, count, ...]`；空 TopK 是空数组。
 pub fn parse_topk_list(raw: Value, format: &BytesFormat) -> AnyResult<Vec<RedisTopkItem>> {
@@ -634,7 +670,11 @@ mod tests {
         assert_eq!(ui_key_type_str("trietype0"), "trie");
         assert_eq!(redis_scan_type_name("trie"), "trietype0");
         assert!(!is_opaque_value_type(&to_key_type("trie")));
-        assert!(is_opaque_value_type(&to_key_type("bloom")));
+        assert!(!is_opaque_value_type(&to_key_type("bloom")));
+        assert!(!is_opaque_value_type(&to_key_type("bloomfltr")));
+        assert!(is_bloom_value_type(&to_key_type("bloom")));
+        assert!(is_bloom_value_type(&ValueType::BloomFilterValKey));
+        assert!(is_opaque_value_type(&to_key_type("cuckoo")));
         assert!(is_opaque_value_type(&ValueType::Unknown(
             "some-module".into()
         )));
@@ -744,6 +784,24 @@ mod tests {
         assert_eq!(items[0].value, "YWxpY2U=");
         let bad = Value::Array(vec![Value::BulkString(b"a".to_vec()), Value::Double(1.0)]);
         assert!(parse_trie_sugget(bad, &BytesFormat::UTF8).is_err());
+    }
+
+    /// BF.MEXISTS：RESP2 的 0/1 与 RESP3 的布尔都能收。
+    #[test]
+    fn bf_mexists_flags() {
+        assert_eq!(
+            parse_bf_mexists(Value::Array(vec![Value::Int(1), Value::Int(0)])).unwrap(),
+            [true, false]
+        );
+        assert_eq!(
+            parse_bf_mexists(Value::Array(vec![
+                Value::Boolean(true),
+                Value::Boolean(false)
+            ]))
+            .unwrap(),
+            [true, false]
+        );
+        assert!(parse_bf_mexists(Value::Int(1)).is_err());
     }
 
     /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。

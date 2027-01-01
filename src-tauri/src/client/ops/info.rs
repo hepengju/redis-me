@@ -1,6 +1,6 @@
 use crate::client::ops::field_scan::handle_other_value_type;
 use crate::model::*;
-use crate::support::convert::{is_array_type, ui_xinfo_consumer, ui_xinfo_group};
+use crate::support::convert::{is_array_type, is_bloom_value_type, ui_xinfo_consumer, ui_xinfo_group};
 use crate::support::error::AppError;
 use crate::support::util::*;
 use anyhow::bail;
@@ -23,7 +23,7 @@ pub fn info_cmd(section: Option<&str>) -> Cmd {
 }
 
 /// 键的 INFO 元数据，按键类型选命令；RESP2 扁平键值对 / RESP3 Map。
-/// 后续接入 Bloom 等类型时在 `key_info_cmd` 加分支。
+/// 后续接入 Cuckoo 等类型时在 `key_info_cmd` 加分支。
 pub fn key_info0(
     mut conn: MutexGuard<impl Commands>,
     key: RedisKey,
@@ -49,6 +49,7 @@ fn key_info_cmd(key_type: &ValueType) -> Option<&'static str> {
         ValueType::VectorSet => Some("VINFO"),
         ValueType::TimeSeries => Some("TS.INFO"),
         ValueType::TopK => Some("TOPK.INFO"),
+        t if is_bloom_value_type(t) => Some("BF.INFO"),
         _ => None,
     }
 }
@@ -500,6 +501,8 @@ mod ts_info_parse_tests {
             ("vectorset", "VINFO"),
             ("timeseries", "TS.INFO"),
             ("topk", "TOPK.INFO"),
+            ("bloom", "BF.INFO"),
+            ("bloomfltr", "BF.INFO"),
         ] {
             assert_eq!(key_info_cmd(&to_key_type(t)), Some(cmd));
         }

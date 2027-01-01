@@ -13,6 +13,7 @@ const t = i18n.global.t
  * view：有内容视图，也可新建。没写 view 的点开是空面板，不进新建键。
  * noCommand：后端 cmd.rs 不支持复制为命令。
  * redisOnly：Valkey 没有这种类型，Valkey 连接的新建入口不显示。
+ * valkeyOnly：Redis 没有这种类型，Redis 连接的新建入口不显示。
  */
 const KEY_TYPES: {
   short: string
@@ -23,6 +24,7 @@ const KEY_TYPES: {
   view?: boolean
   noCommand?: boolean
   redisOnly?: boolean
+  valkeyOnly?: boolean
 }[] = [
   { short: 'S', label: 'String', ipc: 'string', color: 'primary', view: true },
   { short: 'H', label: 'Hash', ipc: 'hash', color: 'success', view: true },
@@ -44,7 +46,16 @@ const KEY_TYPES: {
   },
   // Stream 与模块类型共用 info。List / Array 用 warning，Set / SortedSet / VectorSet 用 danger
   // 简称优先名字首字母。T 是 TimeSeries，所以 TopK / TDigest / Trie 用名字里的下一个字母
-  { short: 'B', label: 'Bloom', ipc: 'bloom', raw: 'MBbloom--', color: 'info' },
+  {
+    short: 'B',
+    label: 'Bloom',
+    ipc: 'bloom',
+    raw: 'MBbloom--',
+    color: 'info',
+    view: true,
+    noCommand: true,
+    redisOnly: true,
+  },
   { short: 'C', label: 'Cuckoo', ipc: 'cuckoo', raw: 'MBbloomCF', color: 'info' },
   { short: 'M', label: 'CMS', ipc: 'cms', raw: 'CMSk-TYPE', color: 'info' },
   {
@@ -68,7 +79,16 @@ const KEY_TYPES: {
     noCommand: true,
     redisOnly: true,
   },
-  { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'info' },
+  {
+    short: 'F',
+    label: 'BloomFltr',
+    ipc: 'bloomfltr',
+    raw: 'bloomfltr',
+    color: 'info',
+    view: true,
+    noCommand: true,
+    valkeyOnly: true,
+  },
 ]
 
 function findKeyType(name: string) {
@@ -123,8 +143,8 @@ export const KEY_TYPE_ADD_LIST: KeyTypeListItem[] = KEY_TYPE_LIST.filter(item =>
 
 /** 按服务端产品过滤后的新建键下拉 */
 export function keyTypeAddList(isValkey: boolean | undefined): KeyTypeListItem[] {
-  if (!isValkey) return KEY_TYPE_ADD_LIST
-  return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.redisOnly)
+  if (isValkey) return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.redisOnly)
+  return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.valkeyOnly)
 }
 
 /** 能否复制为命令，对应后端 cmd.rs */

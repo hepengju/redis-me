@@ -1002,8 +1002,8 @@ fn field_scan_0_get(
             cc.finished = true;
             Some(serde_json::to_value(items)?)
         }
-        // 没有内容视图的类型（其余 Bloom 家族、未知模块名）：空值，避免 KeyTypeUnknown
-        _ if is_opaque_value_type(&key_type) => {
+        // Bloom 列不出成员；其余无内容视图的类型也回空数组。Bloom 长度稍后取 BF.INFO
+        _ if is_bloom_value_type(&key_type) || is_opaque_value_type(&key_type) => {
             cc.finished = true;
             Some(serde_json::json!([]))
         }
@@ -1133,6 +1133,12 @@ fn resolve_field_scan_length(
             ValueType::TimeSeries => {
                 let raw: Value = redis::cmd("TS.INFO").arg(key).query(conn)?;
                 ts_info_total_samples(&raw).unwrap_or(field_byte_len as u64) as usize
+            }
+            // Bloom / BloomFltr：旧模块可能没有 BF.CARD，用 INFO 已插入条数
+            t if is_bloom_value_type(t) => {
+                let raw: Value = redis::cmd("BF.INFO").arg(key).query(conn)?;
+                info_u64_field(&raw, "Number of items inserted").unwrap_or(field_byte_len as u64)
+                    as usize
             }
             _ => field_byte_len,
         }

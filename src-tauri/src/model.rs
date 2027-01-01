@@ -760,6 +760,15 @@ api_model!(RedisFieldAdd {
     /// Trie：`FT.SUGADD` 带 `INCR`，已有词条累加分数；缺省覆盖
     #[serde(default)]
     trie_incr: Option<bool>,
+    /// Bloom / BloomFltr 新建键：`BF.RESERVE` 错误率，须在 (0, 1)
+    #[serde(default)]
+    bloom_error_rate: Option<f64>,
+    /// Bloom / BloomFltr 新建键：`BF.RESERVE` 容量，须为正整数
+    #[serde(default)]
+    bloom_capacity: Option<u64>,
+    /// Bloom / BloomFltr 新建键：true 时 `BF.RESERVE … NONSCALING`，满了不再扩容
+    #[serde(default)]
+    bloom_nonscaling: Option<bool>,
     field_value_list: Vec<RedisFieldValue>,
     stream_id: String, // stream
 
@@ -791,6 +800,24 @@ api_model!(RedisArLastItemsItem {
 api_model!(RedisKeyInfoItem {
     field: String,
     value: String,
+});
+
+// 按元素查询（Bloom 先接 BF.MEXISTS；后续 Cuckoo / CMS 复用）
+api_model!(RedisFieldQuery {
+    key: RedisKey,
+    /// 元素 wire，与 fieldScan 行 value 一致
+    items: Vec<String>,
+    val_fmt: Option<BytesFormat>,
+});
+
+// 查询结果一行。Bloom 的 count 恒为 None；Cuckoo 填估算次数
+api_model!(RedisFieldQueryItem {
+    /// 元素 wire，与入参 items 对应
+    value: String,
+    /// Bloom：可能存在 / 不存在
+    exists: bool,
+    /// 估算计数；当前类型没有计数时为 None
+    count: Option<i64>,
 });
 
 // Vector Set：按元素读写 attrs（VGETATTR / VSETATTR；不随 VRANGE）

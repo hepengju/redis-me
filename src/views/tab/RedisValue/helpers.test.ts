@@ -4,6 +4,7 @@ import i18n from '@/locales'
 import type { FieldScanResult } from '@/types/tauri-specta'
 
 import {
+  isSketchType,
   KEY_INFO_COMMAND,
   shouldFieldScanAuto,
   supportsFieldDelete,
@@ -303,5 +304,18 @@ describe('Trie 表格能力', () => {
     }
     expect(supportsFieldEdit('stream')).toBe(false)
     expect(supportsFieldDelete('stream')).toBe(true)
+  })
+})
+
+describe('Bloom 详情能力', () => {
+  it('INFO + 查询，无表格、不可改删行', () => {
+    expect(isSketchType('bloom')).toBe(true)
+    expect(isSketchType('bloomfltr')).toBe(true)
+    expect(isSketchType('cuckoo')).toBe(false)
+    expect(supportsTableView('bloom')).toBe(false)
+    expect(supportsFieldEdit('bloom')).toBe(false)
+    expect(supportsFieldDelete('bloom')).toBe(false)
+    expect(KEY_INFO_COMMAND.bloom).toBe('BF.INFO')
+    expect(KEY_INFO_COMMAND.bloomfltr).toBe('BF.INFO')
   })
 })

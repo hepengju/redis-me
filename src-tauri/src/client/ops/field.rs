@@ -5,7 +5,7 @@ use crate::client::ops::field_scan::{
     vemb_json_or_dash, vgetattr_opt, vsetattr_json_or_clear,
 };
 use crate::model::*;
-use crate::support::convert::{is_array_type, parse_array_index, to_key_type};
+use crate::support::convert::{is_array_type, is_bloom_value_type, parse_array_index, to_key_type};
 use crate::support::error::AppError;
 use crate::support::util::*;
 use anyhow::{Context, bail};
@@ -210,6 +210,19 @@ pub fn field_add0(
                 &key,
                 mode == "key",
                 param.trie_incr.unwrap_or(false),
+                &fv_list,
+                &val_fmt,
+            )?;
+        }
+        // Bloom / BloomFltr：新建 BF.RESERVE；写入已有键用 BF.INSERT NOCREATE
+        t if is_bloom_value_type(&t) => {
+            bloom_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.bloom_error_rate,
+                param.bloom_capacity,
+                param.bloom_nonscaling.unwrap_or(false),
                 &fv_list,
                 &val_fmt,
             )?;
@@ -722,6 +735,84 @@ fn trie_add_cmds(
 /// `TOPK.INCRBY` 单项增量上限
 const TOPK_INCREMENT_MAX: u32 = 100_000;
 
+/// 写入 Bloom / BloomFltr。元素走 `field_value`。
+/// `create` 时先 `BF.RESERVE`，元素可空；写入已有键用 `BF.INSERT … NOCREATE ITEMS`，
+/// 避免键过期后被悄悄重建成默认参数。
+fn bloom_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    error_rate: Option<f64>,
+    capacity: Option<u64>,
+    nonscaling: bool,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<()> {
+    let items = bloom_items(fields, val_fmt)?;
+    if !create {
+        if items.is_empty() {
+            bail!("bloom element is required");
+        }
+        let _: Value = bloom_insert_cmd(key, &items)?.query(conn)?;
+        return Ok(());
+    }
+    let error_rate = error_rate
+        .filter(|r| r.is_finite() && *r > 0.0 && *r < 1.0)
+        .context("bloom error rate must be between 0 and 1")?;
+    let capacity = capacity
+        .filter(|c| *c > 0)
+        .context("bloom capacity must be positive")?;
+    // 先组装写入命令，元素不合法时不会留下空键
+    let insert = if items.is_empty() {
+        None
+    } else {
+        Some(bloom_insert_cmd(key, &items)?)
+    };
+    let mut reserve = redis::cmd("BF.RESERVE");
+    reserve.arg(key).arg(error_rate).arg(capacity);
+    if nonscaling {
+        reserve.arg("NONSCALING");
+    }
+    let _: () = reserve.query(conn)?;
+    if let Some(insert) = insert
+        && let Err(e) = insert.query::<Value>(conn)
+    {
+        // 清掉刚建的键，用户改完可以直接重试
+        let _: redis::RedisResult<()> = conn.del(key);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// 跳过空行，其余按 val_fmt 解码。Bloom 按原始字节保存，允许 0 字节。
+fn bloom_items(fields: &[RedisFieldValue], val_fmt: &BytesFormat) -> AnyResult<Vec<Vec<u8>>> {
+    let mut items = Vec::new();
+    for f in fields {
+        if f.field_value.is_empty() {
+            continue;
+        }
+        let bytes = parse_bytes(&f.field_value, val_fmt)?;
+        if bytes.is_empty() {
+            continue;
+        }
+        items.push(bytes);
+    }
+    Ok(items)
+}
+
+/// `BF.INSERT key NOCREATE ITEMS item [item ...]`
+fn bloom_insert_cmd(key: &RedisKey, items: &[Vec<u8>]) -> AnyResult<redis::Cmd> {
+    if items.is_empty() {
+        bail!("bloom element is required");
+    }
+    let mut cmd = redis::cmd("BF.INSERT");
+    cmd.arg(key).arg("NOCREATE").arg("ITEMS");
+    for item in items {
+        cmd.arg(item);
+    }
+    Ok(cmd)
+}
+
 /// 写入 TopK，`field_score` 是本次增量。
 /// `create` 时先执行 `TOPK.RESERVE key k`，空元素跳过，全空得到空 TopK；
 /// 否则写入已有键，键不存在由服务端报错。
@@ -848,6 +939,53 @@ mod trie_tests {
         assert!(build(&[("a\0b", "", 1.0)], false).is_err());
         assert!(build(&[("a", "", f64::NAN)], false).is_err());
         assert!(build(&[("a", "", f64::INFINITY)], false).is_err());
+    }
+}
+
+#[cfg(test)]
+mod bloom_tests {
+    use super::*;
+
+    fn cmd_args(cmd: &redis::Cmd) -> Vec<String> {
+        cmd.args_iter()
+            .map(|arg| match arg {
+                redis::Arg::Simple(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+                _ => unreachable!("command args are plain bytes"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn insert_uses_nocreate_items() {
+        let key: RedisKey = "k".to_string().into();
+        let cmd = bloom_insert_cmd(&key, &[b"alice".to_vec(), b"bob".to_vec()]).unwrap();
+        assert_eq!(
+            cmd_args(&cmd),
+            ["BF.INSERT", "k", "NOCREATE", "ITEMS", "alice", "bob"]
+        );
+        assert!(bloom_insert_cmd(&key, &[]).is_err());
+    }
+
+    #[test]
+    fn items_skip_empty_and_allow_nul() {
+        let fields = [
+            RedisFieldValue {
+                field_key: String::new(),
+                field_value: String::new(),
+                field_score: 0.0,
+                field_ttl: -1,
+                field_attrs: String::new(),
+            },
+            RedisFieldValue {
+                field_key: String::new(),
+                field_value: "a\0b".into(),
+                field_score: 0.0,
+                field_ttl: -1,
+                field_attrs: String::new(),
+            },
+        ];
+        let items = bloom_items(&fields, &BytesFormat::UTF8).unwrap();
+        assert_eq!(items, [b"a\0b".to_vec()]);
     }
 }
 
