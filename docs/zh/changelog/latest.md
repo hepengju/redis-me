@@ -1,5 +1,30 @@
 # 6.x 更新日志
 
+## [v6.3.0 - 全类型支持](https://mp.weixin.qq.com/s/VSsn8k8x_fb0X-0AvLJdtw) <span class="changelog-date">2027-01-01 新年快乐</span>
+
+### ✨ 新增优化
+
+- 键值: **Redis / Valkey 官方类型全支持**，均可查看、查询和新建
+  - 新增 Redis ：Bloom、Cuckoo、CMS、TopK、TDigest、Trie
+  - 新增 Valkey：BloomFltr，以及 9.2+ 的 PathHash
+  - Bloom / Cuckoo / CMS 无法列出成员，可按元素查询是否存在或估算计数
+  - TDigest 展示常用分位，可按分位或数值查询 CDF；TopK 列出高频元素和估算计数
+  - Trie 列出词条、分数和 Payload；PathHash 按路径和字段两层浏览
+- 命令文档: **全新设计左右布局模式**，左侧分类、右侧命令 / 用法 / 说明
+  - 搜索覆盖命令、用法、说明；底栏可按只读和版本筛选
+  - 首页未连接也可打开
+- 页签: 栏上 **右键可开关显示**；空间不足时滚轮左右滑动
+- 键区
+  - 类型筛选和新增键改为两列；新增键显示类型说明
+  - 树形列表展开时，**单链子文件夹自动继续展开**
+- 终端: 补齐模块命令 **只读标记**，只读模式下可执行其中的只读命令
+- 其他细节
+  - 补充 Redis 8.12 的 JSON 配置项，并修正 Stream IDMP 配置说明
+  - JdkSerial 中 `List.of` / `Map.of` 等不可变集合按数组或对象展示
+  - 字段删除提示改到上方，避免挡住部分确认框
+  - 所有「更多」菜单改为悬停展开
+  - 升级前后端依赖
+
 ## [v6.2.0 - 性能优化](https://mp.weixin.qq.com/s/iLEY5e56cldvM9iDr5oFmA) <span class="changelog-date">2026-12-25</span>
 
 ### ✨ 新增优化

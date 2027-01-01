@@ -1,5 +1,30 @@
 # 6.x Changelog
 
+## [v6.3.0 - Full Type Support](https://mp.weixin.qq.com/s/VSsn8k8x_fb0X-0AvLJdtw) <span class="changelog-date">2027-01-01 Happy New Year</span>
+
+### ✨ Improvements
+
+- Value area: **all official Redis / Valkey types are supported**, and each can be viewed, queried, and created
+  - Added for Redis: Bloom, Cuckoo, CMS, TopK, TDigest, Trie
+  - Added for Valkey: BloomFltr, and PathHash on 9.2+
+  - Bloom / Cuckoo / CMS cannot list members; query an element to test membership or see an estimated count
+  - TDigest shows common quantiles, and can query by quantile or the CDF of a value; TopK lists frequent items and estimated counts
+  - Trie lists terms, scores, and Payload; PathHash browses by path, then by field
+- Command docs: **redesigned as a left-right layout**, with categories on the left and command / usage / summary on the right
+  - Search covers command, usage, and summary; the footer can filter by readonly and version
+  - The home page can open it without a connection
+- Tabs: **right-click the bar to show or hide tabs**; when space is tight, the mouse wheel scrolls left and right
+- Keys panel
+  - Type filter and Add Key are two columns; Add Key shows the type description
+  - When expanding a tree folder, **a single-chain child folder expands automatically**
+- Terminal: filled in **readonly flags** for module commands, so readonly mode can run those readonly commands
+- Other details
+  - Added Redis 8.12 JSON config items, and corrected Stream IDMP config descriptions
+  - JdkSerial shows `List.of` / `Map.of` and similar immutable collections as arrays or objects
+  - Field delete tooltip moved above, so it no longer covers some confirm boxes
+  - All **More** menus now open on hover
+  - Frontend and backend dependencies updated
+
 ## [v6.2.0 - Performance](https://mp.weixin.qq.com/s/iLEY5e56cldvM9iDr5oFmA) <span class="changelog-date">2026-12-25</span>
 
 ### ✨ Improvements
