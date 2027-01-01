@@ -518,16 +518,29 @@ function handleKeyTypeChange() {
       <el-row :gutter="20" v-if="form.mode === 'key'">
         <el-col :span="12">
           <el-form-item :label="t('fieldAdd.type')" prop="type">
-            <el-select v-model="form.type" style="width: 100%" @change="handleKeyTypeChange">
+            <el-select
+              v-model="form.type"
+              class="key-type-select"
+              style="width: 100%"
+              @change="handleKeyTypeChange">
               <el-option
                 v-for="item in keyTypeAddList(share.capabilities.isValkey)"
                 :label="item.value"
                 :value="toRedisTypeName(item.value)">
-                <el-text :type="item.type">{{ item.value }}</el-text>
+                <div class="key-type-option">
+                  <span>{{ item.value }}</span>
+                  <span class="key-type-option-hint">
+                    {{ t(`fieldAdd.typeHint.${toRedisTypeName(item.value)}`) }}
+                  </span>
+                </div>
               </el-option>
-
               <template #label="{ value }">
-                <el-text :type="meType(value)">{{ toKeyTypeLabel(value) }}</el-text>
+                <div class="key-type-option">
+                  <span>{{ toKeyTypeLabel(value) }}</span>
+                  <span class="key-type-option-hint">
+                    {{ t(`fieldAdd.typeHint.${value}`) }}
+                  </span>
+                </div>
               </template>
             </el-select>
           </el-form-item>
@@ -838,6 +851,19 @@ function handleKeyTypeChange() {
 }
 .bloom-reserve-check {
   flex: none;
+}
+.key-type-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.key-type-option-hint {
+  color: var(--el-text-color-secondary);
+}
+.key-type-select :deep(.el-select__selected-item) {
+  width: 100%;
 }
 // 与同行输入框同高，文字在勾选框右侧
 .bloom-expandable {
