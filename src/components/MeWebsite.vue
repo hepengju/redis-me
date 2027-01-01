@@ -97,7 +97,13 @@ const sites = computed(() => {
 </script>
 
 <template>
-  <el-dropdown @command="handleCommand" trigger="hover" :placement :style="{ marginLeft }">
+  <!-- persistent=false：命令文档会同时渲染多行，收起后销毁下拉，避免每行预挂一份菜单 -->
+  <el-dropdown
+    @command="handleCommand"
+    trigger="hover"
+    :persistent="false"
+    :placement
+    :style="{ marginLeft }">
     <!-- underline 用 never：Element Plus 2.14+ 布尔值会告警，3.0 将移除 -->
     <el-link v-if="label" type="primary" underline="never">{{ label }}</el-link>
     <me-icon v-else class="icon-btn me-website-icon" icon="me-icon-website" />
