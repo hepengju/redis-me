@@ -22,41 +22,44 @@ pub fn info_cmd(section: Option<&str>) -> Cmd {
     cmd
 }
 
-/// Array ARINFO：元数据（默认不含 FULL）；RESP2 扁平键值对 / RESP3 Map。
-pub fn ar_info0(
+/// 键的 INFO 元数据，按键类型选命令；RESP2 扁平键值对 / RESP3 Map。
+/// 后续接入 Bloom 等类型时在 `key_info_cmd` 加分支。
+pub fn key_info0(
     mut conn: MutexGuard<impl Commands>,
     key: RedisKey,
-) -> AnyResult<Vec<RedisArInfoItem>> {
+) -> AnyResult<Vec<RedisKeyInfoItem>> {
     let key_type: ValueType = conn.key_type(&key)?;
-    if !is_array_type(&key_type) {
+    let Some(cmd) = key_info_cmd(&key_type) else {
         handle_other_value_type(&key_type, &key)?;
         unreachable!()
+    };
+    let raw: Value = redis::cmd(cmd).arg(&key).query(&mut conn)?;
+    if key_type == ValueType::TimeSeries {
+        // labels/rules 等嵌套数组展平为可读字符串
+        parse_ts_info_items(raw)
+    } else {
+        parse_info_kv_items(raw, cmd)
     }
-    let raw: Value = redis::cmd("ARINFO").arg(&key).query(&mut conn)?;
-    parse_info_kv_items(raw, "ARINFO")
 }
 
-/// TimeSeries TS.INFO：元数据；行结构同 ARINFO。labels/rules 等嵌套数组展平为可读字符串。
-pub fn ts_info0(
-    mut conn: MutexGuard<impl Commands>,
-    key: RedisKey,
-) -> AnyResult<Vec<RedisArInfoItem>> {
-    let key_type: ValueType = conn.key_type(&key)?;
-    if key_type != ValueType::TimeSeries {
-        handle_other_value_type(&key_type, &key)?;
-        unreachable!()
+/// 走 `key_info0` 的类型对应的 INFO 命令；与前端 `KEY_INFO_COMMAND` 保持一致。
+fn key_info_cmd(key_type: &ValueType) -> Option<&'static str> {
+    match key_type {
+        _ if is_array_type(key_type) => Some("ARINFO"), // 默认不含 FULL
+        ValueType::VectorSet => Some("VINFO"),
+        ValueType::TimeSeries => Some("TS.INFO"),
+        ValueType::TopK => Some("TOPK.INFO"),
+        _ => None,
     }
-    let raw: Value = redis::cmd("TS.INFO").arg(&key).query(&mut conn)?;
-    parse_ts_info_items(raw)
 }
 
 /// ARINFO / VINFO 等扁平键值回复 → 保序 field/value 行
-pub fn parse_info_kv_items(raw: Value, cmd: &str) -> AnyResult<Vec<RedisArInfoItem>> {
+pub fn parse_info_kv_items(raw: Value, cmd: &str) -> AnyResult<Vec<RedisKeyInfoItem>> {
     match raw {
         Value::Nil => Ok(Vec::new()),
         Value::Map(map) => Ok(map
             .into_iter()
-            .map(|(k, v)| RedisArInfoItem {
+            .map(|(k, v)| RedisKeyInfoItem {
                 field: redis_value_to_string(k, ""),
                 value: redis_value_to_string(v, ""),
             })
@@ -65,7 +68,7 @@ pub fn parse_info_kv_items(raw: Value, cmd: &str) -> AnyResult<Vec<RedisArInfoIt
             let mut items = Vec::with_capacity(arr.len() / 2);
             let mut i = 0;
             while i + 1 < arr.len() {
-                items.push(RedisArInfoItem {
+                items.push(RedisKeyInfoItem {
                     field: redis_value_to_string(arr[i].clone(), ""),
                     value: redis_value_to_string(arr[i + 1].clone(), ""),
                 });
@@ -393,12 +396,12 @@ fn format_ts_info_value(value: Value) -> String {
 }
 
 /// `TS.INFO` 的扁平键值或 Map。嵌套的 labels、rules 先展平成可读字符串。
-fn parse_ts_info_items(raw: Value) -> AnyResult<Vec<RedisArInfoItem>> {
+fn parse_ts_info_items(raw: Value) -> AnyResult<Vec<RedisKeyInfoItem>> {
     match raw {
         Value::Nil => Ok(Vec::new()),
         Value::Map(map) => Ok(map
             .into_iter()
-            .map(|(k, v)| RedisArInfoItem {
+            .map(|(k, v)| RedisKeyInfoItem {
                 field: redis_value_to_string(k, ""),
                 value: format_ts_info_value(v),
             })
@@ -407,7 +410,7 @@ fn parse_ts_info_items(raw: Value) -> AnyResult<Vec<RedisArInfoItem>> {
             let mut items = Vec::with_capacity(arr.len() / 2);
             let mut i = 0;
             while i + 1 < arr.len() {
-                items.push(RedisArInfoItem {
+                items.push(RedisKeyInfoItem {
                     field: redis_value_to_string(arr[i].clone(), ""),
                     value: format_ts_info_value(arr[i + 1].clone()),
                 });
@@ -487,6 +490,46 @@ mod ts_info_parse_tests {
         assert_eq!(items[0].field, "size");
         assert_eq!(items[0].value, "2");
         assert!(parse_info_kv_items(Value::Int(1), "VINFO").is_err());
+    }
+
+    #[test]
+    fn key_info_cmd_by_type() {
+        use crate::support::convert::to_key_type;
+        for (t, cmd) in [
+            ("array", "ARINFO"),
+            ("vectorset", "VINFO"),
+            ("timeseries", "TS.INFO"),
+            ("topk", "TOPK.INFO"),
+        ] {
+            assert_eq!(key_info_cmd(&to_key_type(t)), Some(cmd));
+        }
+        assert_eq!(key_info_cmd(&ValueType::Hash), None);
+    }
+
+    /// TOPK.INFO 在 RESP2（字符串 decay）和 RESP3（Double decay）下结果一致。
+    #[test]
+    fn topk_info_resp2_and_resp3() {
+        let resp2 = Value::Array(vec![
+            Value::SimpleString("k".into()),
+            Value::Int(5),
+            Value::SimpleString("decay".into()),
+            Value::BulkString(b"0.9".to_vec()),
+        ]);
+        let resp3 = Value::Map(vec![
+            (Value::SimpleString("k".into()), Value::Int(5)),
+            (Value::SimpleString("decay".into()), Value::Double(0.9)),
+        ]);
+        for raw in [resp2, resp3] {
+            let items = parse_info_kv_items(raw, "TOPK.INFO").unwrap();
+            assert_eq!(
+                (items[0].field.as_str(), items[0].value.as_str()),
+                ("k", "5")
+            );
+            assert_eq!(
+                (items[1].field.as_str(), items[1].value.as_str()),
+                ("decay", "0.9")
+            );
+        }
     }
 }
 

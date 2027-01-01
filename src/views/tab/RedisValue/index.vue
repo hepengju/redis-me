@@ -82,7 +82,7 @@ import { useFavorites, addFavorite, removeFavorite, isFavorited } from '@/utils/
 import { captureKeyMemoryWrite } from '@/utils/redis/key-memory-cache'
 import { invalidateKeyTtl } from '@/utils/redis/key-ttl-cache'
 import { resolveKeyType } from '@/utils/redis/key-type-cache'
-import { hasValueView, toRedisRawType } from '@/utils/redis/redis-display'
+import { hasValueView, supportsCopyAsCommand, toRedisRawType } from '@/utils/redis/redis-display'
 import {
   buildScanPattern,
   buildLocalFilterPattern,
@@ -102,6 +102,7 @@ import FieldSet from './FieldSet.vue'
 import FieldTtlHint from './FieldTtlHint.vue'
 import {
   KEY_TYPE_TO_GROUP,
+  KEY_INFO_COMMAND,
   fieldValueRows,
   formatTtlExpireTooltip,
   formatFieldTtlCell,
@@ -115,6 +116,8 @@ import {
   shouldFieldScanAuto,
   streamIdToDate,
   tsTimestampToDate,
+  supportsFieldDelete,
+  supportsFieldEdit,
   supportsFieldRowRefresh,
   supportsFieldServerScan,
   supportsTableView,
@@ -162,7 +165,12 @@ const arrayType = computed(() => 'array' === redisValue.value?.type)
 const vectorsetType = computed(() => 'vectorset' === redisValue.value?.type)
 const setType = computed(() => 'set' === redisValue.value?.type)
 const zsetType = computed(() => 'zset' === redisValue.value?.type)
+const topkType = computed(() => 'topk' === redisValue.value?.type)
 const placeholderType = computed(() => !hasValueView(redisValue.value?.type))
+const canEditRow = computed(() => canEdit.value && supportsFieldEdit(redisValue.value?.type))
+const canDeleteRow = computed(() => canEdit.value && supportsFieldDelete(redisValue.value?.type))
+const canCopyAsCommand = computed(() => supportsCopyAsCommand(redisValue.value?.type))
+const keyInfoCommand = computed(() => KEY_INFO_COMMAND[redisValue.value?.type ?? ''] ?? '')
 
 // Hash 字段 TTL（HTTL）：与 settings.hashFieldTtl 同步，换键/刷新不重置
 const scanHashFieldTtl = computed({
@@ -173,7 +181,7 @@ const scanHashFieldTtl = computed({
 })
 const showHashFieldTtlOption = computed(() => hashType.value && share.capabilities.httlSupported)
 
-// 表格工具栏：关键词（Hash/Set/ZSet 兼扫描+本地过滤；List/Stream 仅本地过滤）
+// 表格工具栏：关键词（Hash/Set/ZSet 兼扫描+本地过滤；List/Stream/TopK 仅本地过滤）
 const fieldKeyword = ref('')
 const fieldExact = ref(false)
 const fieldMatch = computed(() => buildScanPattern(fieldKeyword.value, fieldExact.value))
@@ -194,7 +202,7 @@ const showScanControl = computed(() => {
 const showFieldExactCheckbox = computed(() => supportsFieldServerScan(redisValue.value?.type))
 // Array / VectorSet 无服务端 MATCH：输入框仅本地过滤；精确勾选走 ARGET / VISMEMBER
 const fieldScanInputPlaceholder = computed(() =>
-  listType.value || streamType.value || arrayType.value || vectorsetType.value
+  listType.value || streamType.value || arrayType.value || vectorsetType.value || topkType.value
     ? t('redisValue.listStreamFilterPlaceholder')
     : t('redisValue.fieldScanPlaceholder'),
 )
@@ -593,6 +601,11 @@ function fieldScanValueForJsonView(type: string, value: unknown): unknown {
         value: wireToUtf8JsonText(row.value),
         score: row.score,
       }))
+    case 'topk':
+      return (value as ValueTableRow[]).map(row => ({
+        value: wireToUtf8JsonText(row.value),
+        count: row.count,
+      }))
     case 'vectorset':
       // { name, vector, attrs } 对象数组
       return (value as { name: string; vector: string; attrs: string }[]).map(v => {
@@ -635,21 +648,9 @@ const showValue = computed(() => {
   }
 
   // 集合类型：JSON 视图用 UTF-8，不直接 dump base64
-  if (
-    hashType.value ||
-    listType.value ||
-    setType.value ||
-    zsetType.value ||
-    arrayType.value ||
-    vectorsetType.value ||
-    timeseriesType.value
-  ) {
+  if (supportsTableView(rv.type)) {
     const display = fieldScanValueForJsonView(rv.type, obj)
     return JSON.stringify(display, null, isPretty.value ? 2 : undefined)
-  }
-
-  if (jsonType.value || streamType.value) {
-    return JSON.stringify(obj, null, isPretty.value ? 2 : undefined)
   }
 
   return JSON.stringify(obj, null, isPretty.value ? 2 : undefined)
@@ -727,6 +728,7 @@ const filterDataList = computed(() => {
     const cell = streamType.value ? JSON.stringify(row.value) : wireDisplay(row.value)
     if (cell.toLowerCase().indexOf(key) > -1) return true
     if ((row.score?.toString() ?? '').indexOf(key) > -1) return true
+    if ((row.count?.toString() ?? '').indexOf(key) > -1) return true
     if (String(row.index ?? '').indexOf(key) > -1) return true
     return false
   })
@@ -767,7 +769,7 @@ const tableDisplayList = computed(() => {
   return filterDataList.value
 })
 
-// 默认排序列（List 不设，保持 fieldScan 返回顺序）
+// 默认排序列（List / TopK 不设，保持 fieldScan 返回顺序）
 const tableDefaultSort = computed(
   (): { prop: string; order: 'ascending' | 'descending' } | undefined => {
     switch (redisValue.value?.type) {
@@ -1392,7 +1394,7 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
   cols.push({
     key: 'value',
     prop: 'value',
-    title: vectorsetType.value ? t('redisValue.element') : t('redisValue.value'),
+    title: vectorsetType.value || topkType.value ? t('redisValue.element') : t('redisValue.value'),
     minWidth: 180,
     sortMethod: compareFieldRowValue,
     formatter: row => fieldRowDisplayValue(row),
@@ -1404,6 +1406,9 @@ const valueColumns = computed<MeColumn<ValueTableRow>[]>(() => {
   }
   if (zsetType.value) {
     cols.push({ key: 'score', prop: 'score', title: t('redisValue.score'), width: 140 })
+  }
+  if (topkType.value) {
+    cols.push({ key: 'count', prop: 'count', title: t('redisValue.topkCount'), width: 160 })
   }
   if (showHashFieldTtlOption.value && scanHashFieldTtl.value) {
     cols.push({
@@ -1457,7 +1462,7 @@ async function openFieldPanel(row: ValueTableRow, index: number, readonly: boole
   const tsOrKey = timeseriesType.value ? String(row.key ?? '') : row.key || ''
   const params = {
     fieldKey: vectorsetType.value ? String(row.value ?? '') : tsOrKey,
-    fieldScore: row.score || 0,
+    fieldScore: (topkType.value ? row.count : row.score) || 0,
     fieldTtl: row.ttl ?? -1,
     fieldExpireAt:
       row.expireAtMs != null && (row.ttl ?? 0) > 0 ? new Date(row.expireAtMs) : undefined,
@@ -1484,7 +1489,7 @@ function rowClassName(row: unknown, rowIndex: number): string {
 
 function rowDblClick(row: ValueTableRow, rowIndex: number, event: MouseEvent) {
   if ((event.target as HTMLElement)?.closest('.field-row-actions')) return
-  openFieldPanel(row, rowIndex, !(canEdit.value && !streamType.value))
+  openFieldPanel(row, rowIndex, !canEditRow.value)
 }
 
 function rowClick(row: ValueTableRow, rowIndex: number) {
@@ -1627,6 +1632,8 @@ function onFieldRowMoreCommand(command: string, row: ValueTableRow) {
     meCopy(String(row.id ?? ''))
   } else if (command === 'copyScore') {
     meCopy(String(row.score ?? ''))
+  } else if (command === 'copyCount') {
+    meCopy(String(row.count ?? ''))
   } else if (command === 'copyAsCommand') {
     void copyFieldAsCommand(row)
   } else if (command === 'showZsetRank') {
@@ -1956,17 +1963,9 @@ async function runFieldPop(mode: string) {
   await restartFieldScan()
 }
 function onPopCommand(command: string) {
-  // Array / VectorSet / TimeSeries 只读扩展走工具栏「更多」，下拉项用原命令名
-  if (command === 'ARINFO') {
-    tableInfoRef.value?.open('arinfo')
-    return
-  }
-  if (command === 'VINFO') {
-    tableInfoRef.value?.open('vinfo')
-    return
-  }
-  if (command === 'TSINFO') {
-    tableInfoRef.value?.open('tsinfo')
+  // ARINFO / VINFO / TS.INFO / TOPK.INFO 等只读扩展走工具栏「更多」，下拉项用原命令名
+  if (command === 'KEYINFO') {
+    tableInfoRef.value?.open('keyinfo', { command: keyInfoCommand.value })
     return
   }
   if (command === 'TSCHART') {
@@ -2051,6 +2050,12 @@ const textVectorDim = computed(() => {
   const rv = redisValue.value
   if (!rv || !vectorsetType.value || rv.vectorDim == null) return ''
   return t('redisValue.vectorDim') + rv.vectorDim
+})
+/** TopK：最多保留的元素数 */
+const textTopkK = computed(() => {
+  const rv = redisValue.value
+  if (!rv || !topkType.value || rv.topkK == null) return ''
+  return t('redisValue.topkK') + rv.topkK
 })
 /** 已加载字段数：底栏「已扫描」、json 视图部分加载提示共用 */
 const fieldLoadedCount = computed(() => {
@@ -2169,7 +2174,10 @@ onUnmounted(() => {
                 <el-dropdown-item v-if="!placeholderType" command="copyValue">
                   <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyValue')" />
                 </el-dropdown-item>
-                <el-dropdown-item command="copyAsCommand" :disabled="copyAsCommandLoading">
+                <el-dropdown-item
+                  v-if="canCopyAsCommand"
+                  command="copyAsCommand"
+                  :disabled="copyAsCommandLoading">
                   <me-icon icon="me-icon-copy-command" :name="t('redisValue.copyAsCommand')" />
                 </el-dropdown-item>
                 <el-dropdown-item v-if="canEdit" command="renameKey">
@@ -2473,12 +2481,7 @@ onUnmounted(() => {
                 {{ t('redisValue.arLastItems') }}
               </me-button>
               <el-dropdown
-                v-if="
-                  ((listType || setType || zsetType) && canEdit) ||
-                  arrayType ||
-                  vectorsetType ||
-                  timeseriesType
-                "
+                v-if="((listType || setType || zsetType) && canEdit) || keyInfoCommand"
                 placement="bottom-end"
                 @command="onPopCommand"
                 style="margin-left: 10px">
@@ -2492,11 +2495,9 @@ onUnmounted(() => {
                     <el-dropdown-item v-if="setType" command="SPOP">SPOP</el-dropdown-item>
                     <el-dropdown-item v-if="zsetType" command="ZPOPMIN">ZPOPMIN</el-dropdown-item>
                     <el-dropdown-item v-if="zsetType" command="ZPOPMAX">ZPOPMAX</el-dropdown-item>
-                    <el-dropdown-item v-if="arrayType" command="ARINFO">ARINFO</el-dropdown-item>
-                    <el-dropdown-item v-if="vectorsetType" command="VINFO">VINFO</el-dropdown-item>
-                    <el-dropdown-item v-if="timeseriesType" command="TSINFO"
-                      >TS.INFO</el-dropdown-item
-                    >
+                    <el-dropdown-item v-if="keyInfoCommand" command="KEYINFO">{{
+                      keyInfoCommand
+                    }}</el-dropdown-item>
                     <el-dropdown-item v-if="timeseriesType" command="TSCHART">{{
                       t('redisValue.tsChartTitle')
                     }}</el-dropdown-item>
@@ -2599,10 +2600,11 @@ onUnmounted(() => {
                 <div
                   class="field-row-actions me-flex"
                   :style="{
-                    justifyContent: canEdit || vectorsetType ? 'space-between' : 'space-evenly',
+                    justifyContent:
+                      canDeleteRow || vectorsetType ? 'space-between' : 'space-evenly',
                   }">
                   <me-icon
-                    v-if="canEdit && !streamType"
+                    v-if="canEditRow"
                     :info="t('edit')"
                     icon="el-icon-edit"
                     class="icon-btn"
@@ -2622,7 +2624,7 @@ onUnmounted(() => {
                     @click.stop="showVSimWithElement(fieldRowDisplayValue(row))" />
                   <!-- 删除（非 VectorSet 保持现有） -->
                   <el-popconfirm
-                    v-if="canEdit && !vectorsetType"
+                    v-if="canDeleteRow && !vectorsetType"
                     :hide-after="0"
                     :title="t('redisValue.deleteConfirm')"
                     @confirm.stop="fieldDel(row)">
@@ -2659,7 +2661,7 @@ onUnmounted(() => {
                           <me-icon
                             icon="el-icon-document-copy"
                             :name="
-                              vectorsetType
+                              vectorsetType || topkType
                                 ? t('redisValue.copyElement')
                                 : t('redisValue.copyValue')
                             " />
@@ -2676,7 +2678,12 @@ onUnmounted(() => {
                         <el-dropdown-item v-if="zsetType" command="copyScore">
                           <me-icon icon="el-icon-document-copy" :name="t('redisValue.copyScore')" />
                         </el-dropdown-item>
-                        <el-dropdown-item command="copyAsCommand">
+                        <el-dropdown-item v-if="topkType" command="copyCount">
+                          <me-icon
+                            icon="el-icon-document-copy"
+                            :name="t('redisValue.copyTopkCount')" />
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="canCopyAsCommand" command="copyAsCommand">
                           <me-icon
                             icon="me-icon-copy-command"
                             :name="t('redisValue.copyAsCommand')" />
@@ -2796,6 +2803,8 @@ onUnmounted(() => {
           <el-text v-if="textArLen"> {{ textArLen }} </el-text>
           <el-divider direction="vertical" v-if="textVectorDim" />
           <el-text v-if="textVectorDim"> {{ textVectorDim }} </el-text>
+          <el-divider direction="vertical" v-if="textTopkK" />
+          <el-text v-if="textTopkK"> {{ textTopkK }} </el-text>
         </div>
 
         <div
@@ -2902,7 +2911,7 @@ onUnmounted(() => {
     <KeyRename ref="keyRenameRef" />
     <CommandHelp ref="commandHelpRef" />
 
-    <!-- 本域弹窗：OBJECT / ARINFO / VINFO / TS.INFO / ZRANK / 自定义编解码 -->
+    <!-- 本域弹窗：OBJECT / key_info / ZRANK / 自定义编解码 -->
     <TableInfo ref="tableInfoRef" />
     <TableTsChart ref="tableTsChartRef" />
     <CustomCodec v-model="customCodecVisible" />

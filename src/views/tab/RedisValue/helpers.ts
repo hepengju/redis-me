@@ -19,6 +19,7 @@ export type ValueTableRow = Record<string, unknown> & {
   value?: unknown
   id?: string
   score?: number
+  count?: number // TopK 估算计数
   ttl?: number
   /** 扫描/刷新时钉死的字段过期时刻，避免 hover 用 now+剩余秒往后漂 */
   expireAtMs?: number | null
@@ -250,7 +251,8 @@ export function supportsTableView(type: string | undefined) {
     type === 'stream' ||
     type === 'array' ||
     type === 'vectorset' ||
-    type === 'timeseries'
+    type === 'timeseries' ||
+    type === 'topk'
   )
 }
 
@@ -263,6 +265,24 @@ export function supportsFieldRowRefresh(type: string | undefined) {
     type === 'array' ||
     type === 'vectorset'
   )
+}
+
+// 行可编辑（Stream / TopK 只能查看）
+export function supportsFieldEdit(type: string | undefined) {
+  return type !== 'stream' && type !== 'topk'
+}
+
+// 行可删除（TopK 没有按元素删除的命令）
+export function supportsFieldDelete(type: string | undefined) {
+  return type !== 'topk'
+}
+
+// 走 key_info 的类型 → INFO 命令名，与后端 info.rs 的 key_info_cmd 一致
+export const KEY_INFO_COMMAND: Record<string, string> = {
+  array: 'ARINFO',
+  vectorset: 'VINFO',
+  timeseries: 'TS.INFO',
+  topk: 'TOPK.INFO',
 }
 
 // string / json：仅 JSON 编辑器，无表格/字段扫描
@@ -347,6 +367,7 @@ export function mergeFieldScanPage(
     prev.size = data.size
     prev.logicalLength = data.logicalLength
     prev.vectorDim = data.vectorDim
+    prev.topkK = data.topkK
   }
   return true
 }

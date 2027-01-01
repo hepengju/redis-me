@@ -40,9 +40,7 @@ api_commands!(
     zset_rank(param: RedisZsetRank) -> RedisZsetRankResult;       // ZSet 排名查询（ZRANK/ZREVRANK）
     zset_range(param: RedisZsetRange) -> Vec<RedisZsetRangeItem>; // ZSet Top/Bottom 范围查询（ZRANGE/ZREVRANGE）
     ar_last_items(param: RedisArLastItems) -> Vec<RedisArLastItemsItem>; // Array ARLASTITEMS
-    ar_info(key: RedisKey) -> Vec<RedisArInfoItem>;               // Array ARINFO 元数据
-    v_info(key: RedisKey) -> Vec<RedisArInfoItem>;                // Vector Set VINFO 元数据（行结构同 ARINFO）
-    ts_info(key: RedisKey) -> Vec<RedisArInfoItem>;               // TimeSeries TS.INFO 元数据（行结构同 ARINFO）
+    key_info(key: RedisKey) -> Vec<RedisKeyInfoItem>;            // 键的 INFO 元数据（ARINFO / VINFO / TS.INFO / TOPK.INFO，按类型分发）
     search_index_names() -> Vec<String>;                         // FT._LIST，只要索引名
     search_index_list() -> Vec<SearchIndexInfo>;                 // RedisSearch 索引列表（含 FT.INFO）
     search_query(param: SearchQueryParam) -> SearchQueryResult;  // FT.SEARCH

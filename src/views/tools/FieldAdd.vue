@@ -15,12 +15,13 @@ import {
   type ViewBytesFormat,
 } from '@/utils/codec/format'
 import {
-  KEY_TYPE_ADD_LIST,
+  keyTypeAddList,
   meType,
   toKeyTypeLabel,
   toRedisTypeName,
 } from '@/utils/redis/redis-display'
 import { redisKeyWireBase64 } from '@/utils/redis/redis-key'
+import { TOPK_DEFAULT_K, TOPK_INCREMENT_MAX, validateTopkItems } from '@/utils/redis/topk'
 import { normalizeTsRangeBound } from '@/utils/redis/ts-range'
 import { parseAttrsInput, parseVectorInput } from '@/utils/redis/vector'
 // #endregion
@@ -43,6 +44,7 @@ function open(
     form.value.valFmt = viewValFmt
   }
   expectedVectorDim.value = vectorDim ?? null
+  resetFieldScore()
 }
 
 // 共享数据
@@ -76,6 +78,8 @@ const initForm = computed(() => ({
   vectorText: '',
   // Vector Set：attrs JSON 文本；空=不带 SETATTR
   attrsText: '',
+  // TopK 新建键：TOPK.RESERVE 的 k
+  topkK: TOPK_DEFAULT_K as number | null,
   keyFmt: 'utf8' as ViewBytesFormat,
   valFmt: 'utf8' as ViewBytesFormat,
 }))
@@ -86,6 +90,12 @@ const stringOrJsonType = computed(() => form.value.type === 'string' || form.val
 const jsonType = computed(() => form.value.type === 'json')
 const vectorsetType = computed(() => form.value.type === 'vectorset')
 const timeseriesType = computed(() => form.value.type === 'timeseries')
+const topkType = computed(() => form.value.type === 'topk')
+// TopK 借用 fieldScore 存本次增量，默认 1；ZSet 分数默认 0
+const defaultFieldScore = () => (topkType.value ? 1 : 0)
+function resetFieldScore() {
+  for (const item of form.value.fieldValueList) item.fieldScore = defaultFieldScore()
+}
 // 键的 VDIM（打开时传入；非 vectorset 或未知时为 null）
 const expectedVectorDim = ref<number | null>(null)
 const arrayArsetMode = computed(
@@ -95,6 +105,7 @@ const arrayArsetMode = computed(
 const rules = computed(() => ({
   'key.key': [{ required: true, message: t('fieldAdd.keyRequired') }],
   type: [{ required: true, message: t('fieldAdd.typeRequired') }],
+  topkK: [{ required: true, message: t('fieldAdd.topkKRequired') }],
   ttl: [
     { required: true, message: t('fieldAdd.ttlRequired') },
     {
@@ -160,7 +171,7 @@ function deleteElement(index: number) {
 }
 
 function newElement(index: number) {
-  const newValue = { fieldKey: '', fieldValue: '', fieldScore: 0, fieldTtl: -1 }
+  const newValue = { fieldKey: '', fieldValue: '', fieldScore: defaultFieldScore(), fieldTtl: -1 }
   form.value.fieldValueList.splice(index + 1, 0, newValue)
 }
 // #endregion
@@ -178,6 +189,18 @@ function bindFieldTtlRef(item: object) {
     }
   }
 }
+function checkTopkItems(list: { fieldValue: string; fieldScore: number }[]): boolean {
+  const error = validateTopkItems(
+    list.map(item => ({ value: item.fieldValue, count: item.fieldScore })),
+  )
+  if (error === 'increment') {
+    meErr(t('fieldAdd.topkIncrementInvalid', { max: TOPK_INCREMENT_MAX }))
+  } else if (error) {
+    meErr(t(error === 'nul' ? 'fieldAdd.topkNulInvalid' : 'fieldAdd.elementRequired'))
+  }
+  return !error
+}
+
 function submit() {
   formRef.value?.validate(async (valid: boolean) => {
     if (!valid) return
@@ -291,6 +314,13 @@ function submit() {
       return
     }
 
+    if (topkType.value) {
+      // 新建键跳过空行，全空时创建空 TopK
+      const isNewKey = form.value.mode === 'key'
+      if (isNewKey) fieldValueList = fieldValueList.filter(item => item.fieldValue)
+      if ((!isNewKey || fieldValueList.length) && !checkTopkItems(fieldValueList)) return
+    }
+
     isSaving.value = true
     try {
       const { vectorText: _vectorText, attrsText: _attrsText, ...fieldAddRest } = form.value
@@ -319,6 +349,7 @@ const hint = computed(() => {
     return share.capabilities.httlSupported ? t('fieldAdd.hashHintTtl') : t('fieldAdd.hashHint')
   if (form.value.type === 'zset') return t('fieldAdd.zsetHint')
   if (form.value.type === 'stream') return t('fieldAdd.streamHint')
+  if (topkType.value) return t('fieldAdd.topkHint')
   if (form.value.type === 'timeseries') return t('fieldAdd.timeseriesHint')
   if (form.value.type === 'array') {
     return arrayArsetMode.value ? t('fieldAdd.arrayHint') : t('fieldAdd.arrayInsertHint')
@@ -336,6 +367,12 @@ watch(
 
 // json / stream / timeseries 不支持值编码（TS 为数值明文）
 function handleKeyTypeChange() {
+  // 只把仍是旧默认值的分数/增量换成新类型的默认值，已改过的保留
+  const next = defaultFieldScore()
+  const prev = next === 1 ? 0 : 1
+  for (const item of form.value.fieldValueList) {
+    if (item.fieldScore === prev) item.fieldScore = next
+  }
   if (jsonType.value || timeseriesType.value) {
     form.value.keyFmt = 'utf8'
     form.value.valFmt = 'utf8'
@@ -361,7 +398,7 @@ function handleKeyTypeChange() {
           <el-form-item :label="t('fieldAdd.type')" prop="type">
             <el-select v-model="form.type" style="width: 100%" @change="handleKeyTypeChange">
               <el-option
-                v-for="item in KEY_TYPE_ADD_LIST"
+                v-for="item in keyTypeAddList(share.capabilities.isValkey)"
                 :label="item.value"
                 :value="toRedisTypeName(item.value)">
                 <el-text :type="item.type">{{ item.value }}</el-text>
@@ -417,6 +454,20 @@ function handleKeyTypeChange() {
             {{ t('fieldAdd.arrayWriteArinsertTip') }}
           </div>
         </div>
+      </el-form-item>
+
+      <!-- TopK 新建键：其余参数用服务端默认值 -->
+      <el-form-item
+        :label="t('fieldAdd.topkK')"
+        prop="topkK"
+        v-if="form.mode === 'key' && topkType">
+        <el-input-number
+          v-model="form.topkK"
+          :controls="false"
+          :min="1"
+          :precision="0"
+          align="left"
+          style="width: 100%" />
       </el-form-item>
 
       <!-- streamId: 仅 stream 类型显示 -->
@@ -494,7 +545,7 @@ function handleKeyTypeChange() {
             :controls="false"
             v-model="item.fieldScore"
             style="margin-right: 10px"
-            v-if="form.type === 'zset'"
+            v-if="form.type === 'zset' || topkType"
             :validate-event="false" />
           <me-ttl
             v-if="form.type === 'hash' && share.capabilities.httlSupported"

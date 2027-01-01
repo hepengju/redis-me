@@ -15,6 +15,8 @@ import {
   keyUnderFolder,
   splitKeyPath,
 } from '@/utils/conn'
+import { cachedKeyType } from '@/utils/redis/key-type-cache'
+import { supportsCopyAsCommand } from '@/utils/redis/redis-display'
 import { redisKeyId, sameRedisKey } from '@/utils/redis/redis-key'
 
 import KeyMemorySize from './KeyMemorySize.vue'
@@ -212,6 +214,15 @@ const showKeyTtl = computed(() => !!meTauri.settings.keyShowTtl)
 const isContextNodeFavorited = computed(() => {
   if (!contextMenuNode.value?.isLeaf) return false
   return isFavoritedLocal(contextMenuNode.value.data.redisKey)
+})
+
+// 类型未知时保留入口，交给后端判断
+const contextCanCopyAsCommand = computed(() => {
+  const rk = contextMenuNode.value?.data?.redisKey as RedisKey_Deserialize | undefined
+  const conn = share.conn
+  if (!rk || !conn) return true
+  const type = cachedKeyType(conn.id, conn.db, rk)
+  return !type || type === 'NONE' || supportsCopyAsCommand(type)
 })
 
 const isContextFolderFavorited = computed(() => {
@@ -723,7 +734,7 @@ function folderIconName(node: TreeNode): string {
           <el-dropdown-item command="copyKey">
             <me-icon icon="el-icon-document-copy" :name="t('keyTree.copyKey')" />
           </el-dropdown-item>
-          <el-dropdown-item command="copyAsCommand">
+          <el-dropdown-item v-if="contextCanCopyAsCommand" command="copyAsCommand">
             <me-icon icon="me-icon-copy-command" :name="t('redisValue.copyAsCommand')" />
           </el-dropdown-item>
           <el-dropdown-item v-if="canEdit" command="renameKey">

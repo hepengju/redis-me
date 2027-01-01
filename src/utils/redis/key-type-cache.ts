@@ -44,6 +44,15 @@ async function fetchKeyType(
   }
 }
 
+/** 只读缓存，不发请求；没查过返回 undefined */
+export function cachedKeyType(
+  connId: string,
+  db: number,
+  redisKey: RedisKey_Deserialize,
+): string | undefined {
+  return cache.get(cacheKey(connId, db, redisKey))
+}
+
 export async function resolveKeyType(
   connId: string,
   db: number,

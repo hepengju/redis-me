@@ -355,6 +355,7 @@ fn new_add(key: RedisKey, key_type: &str) -> RedisFieldAdd {
         array_write_method: String::new(),
         vector: Vec::new(),
         attrs: String::new(),
+        topk_k: None,
         field_value_list: Vec::new(),
         stream_id: "*".into(),
         key_fmt: None,

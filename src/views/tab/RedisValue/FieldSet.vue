@@ -149,6 +149,8 @@ const detectedViewText = computed(() => {
 })
 const vectorsetType = computed(() => form.value.type === 'vectorset')
 const timeseriesType = computed(() => form.value.type === 'timeseries')
+// TopK 只读查看：fieldScore 借用为估算计数
+const topkType = computed(() => form.value.type === 'topk')
 const prettyEnabled = computed(
   // Vector Set / TimeSeries 为明文，始终可美化；Vector32 是 JSON 数组，可美化
   () =>
@@ -679,8 +681,17 @@ onUnmounted(() => window.removeEventListener('keydown', onEscapeKey, true))
           align="left"
           style="width: 100%" />
       </el-form-item>
+      <el-form-item :label="t('redisValue.topkCount')" v-if="topkType">
+        <el-input :model-value="String(form.fieldScore ?? 0)" disabled />
+      </el-form-item>
       <el-form-item
-        :label="vectorsetType ? t('fieldSet.vector') : t('fieldSet.value')"
+        :label="
+          vectorsetType
+            ? t('fieldSet.vector')
+            : topkType
+              ? t('fieldSet.element')
+              : t('fieldSet.value')
+        "
         class="field-value-item">
         <me-code
           mode="auto"
@@ -721,7 +732,13 @@ onUnmounted(() => window.removeEventListener('keydown', onEscapeKey, true))
             @click="togglePretty" />
           <me-icon
             placement="top-start"
-            :info="vectorsetType ? t('redisValue.copyVector') : t('redisValue.copyValue')"
+            :info="
+              vectorsetType
+                ? t('redisValue.copyVector')
+                : topkType
+                  ? t('redisValue.copyElement')
+                  : t('redisValue.copyValue')
+            "
             class="icon-btn"
             style="font-size: 18px; margin-left: 5px"
             icon="el-icon-document-copy"

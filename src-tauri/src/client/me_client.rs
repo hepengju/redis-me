@@ -73,16 +73,14 @@ pub trait MeClient: Send + Sync {
 
     // Array
     fn ar_last_items(&self, param: RedisArLastItems) -> AnyResult<Vec<RedisArLastItemsItem>>;
-    fn ar_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>>;
 
     // Vector Set
-    fn v_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>>;
     fn v_getattr(&self, param: RedisVAttr) -> AnyResult<String>;
     fn v_setattr(&self, param: RedisVAttr) -> AnyResult<()>;
     fn v_sim(&self, param: RedisVSim) -> AnyResult<Vec<RedisVSimItem>>;
 
-    // TimeSeries
-    fn ts_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>>;
+    // 键的 INFO 元数据：ARINFO / VINFO / TS.INFO / TOPK.INFO
+    fn key_info(&self, key: RedisKey) -> AnyResult<Vec<RedisKeyInfoItem>>;
 
     // RedisSearch
     fn search_index_names(&self) -> AnyResult<Vec<String>>;

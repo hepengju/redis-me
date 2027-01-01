@@ -7,6 +7,8 @@ import {
   KEY_TYPE_LIST,
   enrichNodeList,
   hasValueView,
+  keyTypeAddList,
+  supportsCopyAsCommand,
   meKeyShort,
   meType,
   toKeyTypeLabel,
@@ -152,6 +154,21 @@ describe('meType / meKeyShort', () => {
     expect(hasValueView('MBbloomCF')).toBe(false)
     expect(hasValueView('trietype0')).toBe(false)
     expect(hasValueView('some-module')).toBe(false)
+  })
+
+  it('TopK 可查看、可新建，不可复制为命令', () => {
+    expect(hasValueView('topk')).toBe(true)
+    expect(hasValueView('TopK-TYPE')).toBe(true)
+    expect(keyTypeAddList(false)).toHaveLength(11)
+    expect(keyTypeAddList(false).map(item => item.value)).toContain('TopK')
+    expect(keyTypeAddList(true)).toHaveLength(10)
+    expect(keyTypeAddList(true).map(item => item.value)).not.toContain('TopK')
+    expect(supportsCopyAsCommand('hash')).toBe(true)
+    expect(supportsCopyAsCommand('TIMESERIES')).toBe(true)
+    expect(supportsCopyAsCommand('TOPK')).toBe(false)
+    expect(supportsCopyAsCommand('bloom')).toBe(false)
+    expect(supportsCopyAsCommand('some-module')).toBe(false)
+    expect(supportsCopyAsCommand('')).toBe(false)
   })
 
   it('颜色与空值默认', () => {

@@ -14,7 +14,7 @@ use redis::{
     Commands, ExpireOption, FromRedisValue, IntegerReplyOrNoOp, JsonCommands, Value, ValueType,
 };
 
-/// 往已有键追加字段。不存在的键会按类型创建。
+/// 往已有键追加字段。不存在的键会按类型创建；TopK 写入已有键时不会自动创建。
 pub fn field_add0(
     mut conn: MutexGuard<impl Commands>,
     param: RedisFieldAdd,
@@ -191,6 +191,17 @@ pub fn field_add0(
                         .query(&mut conn)?;
                 }
             }
+        }
+        // TopK：新建键先 TOPK.RESERVE；写入已有键不会自动创建
+        ValueType::TopK => {
+            topk_write(
+                &mut conn,
+                &key,
+                mode == "key",
+                param.topk_k,
+                &fv_list,
+                &val_fmt,
+            )?;
         }
         _ => {
             handle_other_value_type(&key_type, &key)?;
@@ -621,4 +632,142 @@ pub fn ar_last_items0(
         });
     }
     Ok(items)
+}
+
+/// `TOPK.INCRBY` 单项增量上限
+const TOPK_INCREMENT_MAX: u32 = 100_000;
+
+/// 写入 TopK，`field_score` 是本次增量。
+/// `create` 时先执行 `TOPK.RESERVE key k`，空元素跳过，全空得到空 TopK；
+/// 否则写入已有键，键不存在由服务端报错。
+fn topk_write(
+    conn: &mut MutexGuard<impl Commands>,
+    key: &RedisKey,
+    create: bool,
+    k: Option<u64>,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<()> {
+    // 回复每项是被挤出的元素或 nil；转成 Vec 时夹在数组里的单项错误会抛出
+    type Reply = Vec<Option<Vec<u8>>>;
+
+    if !create {
+        let _: Reply = topk_add_cmd(key, fields, val_fmt)?.query(conn)?;
+        return Ok(());
+    }
+    let k = k.filter(|k| *k > 0).context("topk k must be positive")?;
+    let fields: Vec<RedisFieldValue> = fields
+        .iter()
+        .filter(|f| !f.field_value.is_empty())
+        .cloned()
+        .collect();
+    // 先组装写入命令，元素不合法时不会留下空键
+    let add = if fields.is_empty() {
+        None
+    } else {
+        Some(topk_add_cmd(key, &fields, val_fmt)?)
+    };
+    let _: () = redis::cmd("TOPK.RESERVE").arg(key).arg(k).query(conn)?;
+    if let Some(add) = add
+        && let Err(e) = add.query::<Reply>(conn)
+    {
+        // 清掉刚建的键，用户改完可以直接重试
+        let _: redis::RedisResult<()> = conn.del(key);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// 增量全为 1 用 `TOPK.ADD`，否则用 `TOPK.INCRBY`。
+/// 服务端遇到非法增量时前面的元素已经写入，所以整批先校验。
+/// TopK 按 C 字符串保存元素，含 0 字节会被截断，这里直接拒绝。
+fn topk_add_cmd(
+    key: &RedisKey,
+    fields: &[RedisFieldValue],
+    val_fmt: &BytesFormat,
+) -> AnyResult<redis::Cmd> {
+    if fields.is_empty() {
+        bail!("topk element is required");
+    }
+    let incrby = fields.iter().any(|f| f.field_score != 1.0);
+    let mut cmd = redis::cmd(if incrby { "TOPK.INCRBY" } else { "TOPK.ADD" });
+    cmd.arg(key);
+    for f in fields {
+        let bytes = parse_bytes(&f.field_value, val_fmt)?;
+        if bytes.is_empty() {
+            bail!("topk element is required");
+        }
+        if bytes.contains(&0) {
+            bail!("topk element cannot contain NUL byte");
+        }
+        let n = f.field_score;
+        if n.fract() != 0.0 || !(1.0..=f64::from(TOPK_INCREMENT_MAX)).contains(&n) {
+            bail!("topk increment must be an integer between 1 and {TOPK_INCREMENT_MAX}");
+        }
+        cmd.arg(bytes);
+        if incrby {
+            cmd.arg(n as u32);
+        }
+    }
+    Ok(cmd)
+}
+
+#[cfg(test)]
+mod topk_tests {
+    use super::*;
+
+    fn build(list: &[(&str, f64)]) -> AnyResult<Vec<String>> {
+        let key: RedisKey = "k".to_string().into();
+        let fields: Vec<RedisFieldValue> = list
+            .iter()
+            .map(|(v, n)| RedisFieldValue {
+                field_key: String::new(),
+                field_value: (*v).into(),
+                field_score: *n,
+                field_ttl: -1,
+                field_attrs: String::new(),
+            })
+            .collect();
+        let cmd = topk_add_cmd(&key, &fields, &BytesFormat::UTF8)?;
+        Ok(cmd
+            .args_iter()
+            .map(|arg| match arg {
+                redis::Arg::Simple(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+                _ => unreachable!("command args are plain bytes"),
+            })
+            .collect())
+    }
+
+    #[test]
+    fn picks_add_or_incrby() {
+        assert_eq!(
+            build(&[("a", 1.0), ("b", 1.0)]).unwrap(),
+            ["TOPK.ADD", "k", "a", "b"]
+        );
+        assert_eq!(
+            build(&[("a", 1.0), ("b", 100_000.0)]).unwrap(),
+            ["TOPK.INCRBY", "k", "a", "1", "b", "100000"]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_batch() {
+        assert!(build(&[]).is_err());
+        assert!(build(&[("a", 1.0), ("", 1.0)]).is_err());
+        assert!(build(&[("a", 1.0), ("b\0c", 1.0)]).is_err());
+        for n in [0.0, -1.0, 1.5, 100_001.0] {
+            assert!(build(&[("a", 5.0), ("b", n)]).is_err());
+        }
+    }
+
+    /// 回复里的 nil 和被挤出元素都能接受，夹带的单项错误要报出来。
+    #[test]
+    fn write_reply_surfaces_item_error() {
+        let parse = |raw: &[u8]| {
+            Vec::<Option<Vec<u8>>>::from_redis_value(redis::parse_redis_value(raw).unwrap())
+        };
+        assert!(parse(b"*2\r\n$-1\r\n$3\r\nold\r\n").is_ok());
+        assert!(parse(b"*2\r\n_\r\n$3\r\nold\r\n").is_ok());
+        assert!(parse(b"*2\r\n$-1\r\n-ERR bad increment\r\n").is_err());
+    }
 }

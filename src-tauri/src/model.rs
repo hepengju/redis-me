@@ -477,6 +477,9 @@ api_model!(FieldScanResult {
     /// Vector Set：VDIM（向量维度）；其它类型为 None
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vector_dim: Option<u64>,
+    /// TopK：`TOPK.INFO` 的 k（最多保留的元素数）；其它类型或读取失败为 None
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    topk_k: Option<u64>,
 });
 
 // 大值下载：把 STRING 键的原始字节分块写到前端选好的本地路径
@@ -709,6 +712,12 @@ api_model!(RedisTimeSeriesItem {
     value: String,
 });
 
+// TopK 行（fieldScan）：value 为元素 wire，count 为 TOPK.LIST WITHCOUNT 的估算计数
+api_model!(RedisTopkItem {
+    value: String,
+    count: u64,
+});
+
 // 字段新增
 api_model!(RedisFieldAdd {
     /// 目标 Redis 键（与 `RedisFieldSet` / `RedisFieldDel` 一致）；`bytes` 为空时由 `key` 文本 + `key_fmt` 解析
@@ -729,6 +738,9 @@ api_model!(RedisFieldAdd {
     /// Vector Set：attrs JSON 文本；空=不设 SETATTR（新建不带属性）
     #[serde(default)]
     attrs: String,
+    /// TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传
+    #[serde(default)]
+    topk_k: Option<u64>,
     field_value_list: Vec<RedisFieldValue>,
     stream_id: String, // stream
 
@@ -756,8 +768,8 @@ api_model!(RedisArLastItemsItem {
     value: Option<String>,
 });
 
-// Array ARINFO 元数据一行（保序；字段名与 Redis 回复一致）
-api_model!(RedisArInfoItem {
+// 键的 INFO 元数据一行，如 ARINFO / TOPK.INFO（保序；字段名与 Redis 回复一致）
+api_model!(RedisKeyInfoItem {
     field: String,
     value: String,
 });
@@ -891,8 +903,8 @@ api_model!(RedisFieldAsCommand {
 api_model!(RedisFieldValue {
     field_key: String,
     field_value: String,
-    field_score: f64,
-    field_ttl: i64, // 字段 TTL（秒），仅 Redis >= 7.4 或 Valkey >= 9.0
+    field_score: f64, // ZSet 分数；TopK 为本次增量（1～100000）
+    field_ttl: i64,   // 字段 TTL（秒），仅 Redis >= 7.4 或 Valkey >= 9.0
     /// VectorSet：VGETATTR 返回的属性 JSON；无属性或其他类型为空串
     #[serde(default)]
     field_attrs: String

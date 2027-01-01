@@ -193,20 +193,14 @@ pub fn handle_other_value_type(
     key: &RedisKey,
 ) -> AnyResult<serde_json::Value> {
     match value_type {
-        ValueType::Unknown(other) => {
-            if "none" == other {
-                bail!(AppError::KeyNotFound {
-                    key: vec8_to_display_string(key.to_bytes())
-                })
-            } else {
-                bail!(AppError::KeyTypeUnknown {
-                    value_type: other.into()
-                })
-            }
-        }
-        //ValueType::Stream => bail!("Unsupported Type: Stream"),
+        ValueType::None => bail!(AppError::KeyNotFound {
+            key: vec8_to_display_string(key.to_bytes())
+        }),
+        ValueType::Unknown(other) => bail!(AppError::KeyTypeUnknown {
+            value_type: other.into()
+        }),
         _ => bail!(AppError::KeyTypeUnsupported {
-            value_type: format!("{:?}", value_type)
+            value_type: ui_key_type(value_type.clone())
         }),
     }
 }
@@ -964,11 +958,18 @@ fn field_scan_0_get(
             let items = field_scan_timeseries_page(conn, key, param, &mut cc)?;
             Some(serde_json::to_value(items)?)
         }
-        // 没有内容视图的类型（Bloom 家族、Trie、未知模块名）：空值，避免 KeyTypeUnknown
-        ValueType::Unknown(ref s) if s.eq_ignore_ascii_case("none") => {
-            handle_other_value_type(&key_type, key)?;
-            None
+        // TopK：最多 k 条，一次取全，不分页；长度即条数
+        ValueType::TopK => {
+            let raw: Value = redis::cmd("TOPK.LIST")
+                .arg(key)
+                .arg("WITHCOUNT")
+                .query(&mut conn)?;
+            let items = parse_topk_list(raw, bytes_format)?;
+            length = items.len();
+            cc.finished = true;
+            Some(serde_json::to_value(items)?)
         }
+        // 没有内容视图的类型（其余 Bloom 家族、Trie、未知模块名）：空值，避免 KeyTypeUnknown
         _ if is_opaque_value_type(&key_type) => {
             cc.finished = true;
             Some(serde_json::json!([]))
@@ -1074,7 +1075,7 @@ fn field_scan_3_json(
     Ok(value)
 }
 
-/// 集合类型用 HLEN/LLEN 等填充 length；String 仍用已算好的 bytes 长度
+/// 集合类型用 HLEN/LLEN 等填充 length；String 用已算好的 bytes 长度，TopK 用已取到的条数
 fn resolve_field_scan_length(
     conn: &mut MutexGuard<impl Commands>,
     key: &RedisKey,
@@ -1118,7 +1119,7 @@ fn field_scan_4_return(
     include_meta: bool,
     memory_usage_supported: bool,
 ) -> AnyResult<FieldScanResult> {
-    let (ttl, size, length, logical_length, vector_dim) = if include_meta {
+    let (ttl, size, length, logical_length, vector_dim, topk_k) = if include_meta {
         let ttl: i64 = conn.ttl(&key)?;
         // 不支持时不发命令，size 保持 0，String 由前端按键名+值长度粗估
         let size: u64 = if memory_usage_supported {
@@ -1145,9 +1146,19 @@ fn field_scan_4_return(
         } else {
             None
         };
-        (ttl, size, length, logical_length, vector_dim)
+        // TopK 的 K 只用于底栏展示，取不到也不影响列表
+        let topk_k = if key_type == ValueType::TopK {
+            redis::cmd("TOPK.INFO")
+                .arg(&key)
+                .query::<Value>(&mut conn)
+                .ok()
+                .and_then(|raw| info_u64_field(&raw, "k"))
+        } else {
+            None
+        };
+        (ttl, size, length, logical_length, vector_dim, topk_k)
     } else {
-        (0, 0, length, None, None)
+        (0, 0, length, None, None, None)
     };
 
     Ok(FieldScanResult {
@@ -1160,7 +1171,26 @@ fn field_scan_4_return(
         value_truncated,
         logical_length,
         vector_dim,
+        topk_k,
     })
+}
+
+#[cfg(test)]
+mod other_value_type_tests {
+    use super::*;
+
+    /// 键已过期或被删时报键不存在，而不是不支持的类型。
+    #[test]
+    fn missing_key_is_not_found() {
+        let key: RedisKey = "k".to_string().into();
+        let err = |t: &str| {
+            handle_other_value_type(&to_key_type(t), &key)
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(err("none").contains("key_not_found"), "{}", err("none"));
+        assert!(err("hash").contains("key_type_unsupported"));
+    }
 }
 
 #[cfg(test)]

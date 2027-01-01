@@ -96,8 +96,9 @@ pub fn redis_scan_type_name(scan_type: &str) -> String {
         .unwrap_or_else(|| scan_type.to_string())
 }
 
-/// 没有内容视图的类型：Bloom 家族、Trie、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
+/// 没有内容视图的类型：除 TopK 外的 Bloom 家族、Trie、Valkey `bloomfltr`，以及 redis-rs 不认识的模块名。
 /// Array 和键不存在（`none`）除外。点开后前端只显示空面板。
+/// 新支持一种类型时在这里排除，并在 `field_scan_0_get` 补分支。
 /// `bloomfltr` 的界面名和 TYPE 原文相同，redis-rs 已能转换，不必再进 ModuleKeyType。
 pub fn is_opaque_value_type(t: &ValueType) -> bool {
     if is_array_type(t) {
@@ -113,7 +114,8 @@ pub fn is_opaque_value_type(t: &ValueType) -> bool {
         | ValueType::Stream
         | ValueType::VectorSet
         | ValueType::JSON
-        | ValueType::TimeSeries => false,
+        | ValueType::TimeSeries
+        | ValueType::TopK => false,
         ValueType::Unknown(s) if s.eq_ignore_ascii_case("none") => false,
         _ => true,
     }
@@ -404,8 +406,34 @@ pub fn parse_ts_range_items(raw: Value) -> AnyResult<Vec<RedisTimeSeriesItem>> {
     }
 }
 
+/// `TOPK.LIST key WITHCOUNT` → 元素和估算计数，保持服务端的降序。
+/// RESP2 / RESP3 都是扁平数组 `[item, count, ...]`；空 TopK 是空数组。
+pub fn parse_topk_list(raw: Value, format: &BytesFormat) -> AnyResult<Vec<RedisTopkItem>> {
+    let arr = match raw {
+        Value::Nil => return Ok(Vec::new()),
+        Value::Array(arr) if arr.len() % 2 == 0 => arr,
+        other => bail!(AppError::Internal {
+            message: format!("unexpected TOPK.LIST reply: {:?}", other)
+        }),
+    };
+    let mut items = Vec::with_capacity(arr.len() / 2);
+    let mut iter = arr.into_iter();
+    while let (Some(item), Some(count)) = (iter.next(), iter.next()) {
+        items.push(RedisTopkItem {
+            value: format_bytes(&redis_value_to_bulk_bytes(item), format),
+            count: FromRedisValue::from_redis_value(count)?,
+        });
+    }
+    Ok(items)
+}
+
 /// 从 `TS.INFO` 扁平键值中取 `totalSamples`；解析失败返回 None
 pub fn ts_info_total_samples(raw: &Value) -> Option<u64> {
+    info_u64_field(raw, "totalSamples")
+}
+
+/// 从 INFO 类回复（扁平键值或 Map）中取一个整数字段，字段名忽略大小写
+pub fn info_u64_field(raw: &Value, field: &str) -> Option<u64> {
     let pairs: Vec<(String, String)> = match raw {
         Value::Array(arr) => {
             let mut pairs = Vec::new();
@@ -427,7 +455,7 @@ pub fn ts_info_total_samples(raw: &Value) -> Option<u64> {
     };
     pairs
         .into_iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("totalSamples"))
+        .find(|(k, _)| k.eq_ignore_ascii_case(field))
         .and_then(|(_, v)| v.parse::<u64>().ok())
 }
 
@@ -585,6 +613,7 @@ mod tests {
         )));
         assert!(!is_opaque_value_type(&to_key_type("hash")));
         assert!(!is_opaque_value_type(&to_key_type("array")));
+        assert!(!is_opaque_value_type(&to_key_type("topk")));
         assert!(!is_opaque_value_type(&ValueType::Unknown("none".into())));
         assert_eq!(redis_scan_type_name("bloom"), "MBbloom--");
         assert_eq!(redis_scan_type_name("hash"), "hash");
@@ -656,6 +685,38 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].index, 2);
         assert_eq!(items[0].value, "ab");
+    }
+
+    /// TOPK.LIST 保持降序并按 wire 编码；空列表为空，落单的元素报错。
+    #[test]
+    fn topk_list_pairs() {
+        assert!(
+            parse_topk_list(Value::Array(vec![]), &BytesFormat::UTF8)
+                .unwrap()
+                .is_empty()
+        );
+        let raw = Value::Array(vec![
+            Value::BulkString(b"a".to_vec()),
+            Value::Int(9),
+            Value::BulkString(vec![0xff]),
+            Value::Int(3),
+        ]);
+        let items = parse_topk_list(raw, &BytesFormat::Base64).unwrap();
+        assert_eq!((items[0].value.as_str(), items[0].count), ("YQ==", 9));
+        assert_eq!((items[1].value.as_str(), items[1].count), ("/w==", 3));
+        let odd = Value::Array(vec![Value::BulkString(b"a".to_vec())]);
+        assert!(parse_topk_list(odd, &BytesFormat::UTF8).is_err());
+        assert!(parse_topk_list(Value::Int(1), &BytesFormat::UTF8).is_err());
+    }
+
+    /// TOPK.INFO 的 k 在 RESP2 和 RESP3 下都能取到。
+    #[test]
+    fn topk_info_k() {
+        let resp2 = Value::Array(vec![Value::SimpleString("k".into()), Value::Int(5)]);
+        let resp3 = Value::Map(vec![(Value::SimpleString("k".into()), Value::Int(5))]);
+        assert_eq!(info_u64_field(&resp2, "k"), Some(5));
+        assert_eq!(info_u64_field(&resp3, "k"), Some(5));
+        assert_eq!(info_u64_field(&Value::Nil, "k"), None);
     }
 
     /// totalSamples 大小写不敏感；没有这个字段时返回 None。

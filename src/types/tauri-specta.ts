@@ -56,9 +56,7 @@ export const commands = {
 	zsetRank: (id: string, param: RedisZsetRank_Deserialize, options?: InvokeOptions) => typedError<RedisZsetRankResult_Serialize, string>(__TAURI_INVOKE("zset_rank", { id, param }, options)),
 	zsetRange: (id: string, param: RedisZsetRange_Deserialize, options?: InvokeOptions) => typedError<RedisZsetRangeItem[], string>(__TAURI_INVOKE("zset_range", { id, param }, options)),
 	arLastItems: (id: string, param: RedisArLastItems_Deserialize, options?: InvokeOptions) => typedError<RedisArLastItemsItem_Serialize[], string>(__TAURI_INVOKE("ar_last_items", { id, param }, options)),
-	arInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisArInfoItem[], string>(__TAURI_INVOKE("ar_info", { id, key }, options)),
-	vInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisArInfoItem[], string>(__TAURI_INVOKE("v_info", { id, key }, options)),
-	tsInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisArInfoItem[], string>(__TAURI_INVOKE("ts_info", { id, key }, options)),
+	keyInfo: (id: string, key: RedisKey_Deserialize, options?: InvokeOptions) => typedError<RedisKeyInfoItem[], string>(__TAURI_INVOKE("key_info", { id, key }, options)),
 	searchIndexNames: (id: string, options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("search_index_names", { id }, options)),
 	searchIndexList: (id: string, options?: InvokeOptions) => typedError<SearchIndexInfo[], string>(__TAURI_INVOKE("search_index_list", { id }, options)),
 	searchQuery: (id: string, param: SearchQueryParam, options?: InvokeOptions) => typedError<SearchQueryResult_Serialize, string>(__TAURI_INVOKE("search_query", { id, param }, options)),
@@ -432,6 +430,8 @@ export type FieldScanResult_Deserialize = {
 	logicalLength?: number | null,
 	/**  Vector Set：VDIM（向量维度）；其它类型为 None */
 	vectorDim?: number | null,
+	/**  TopK：`TOPK.INFO` 的 k（最多保留的元素数）；其它类型或读取失败为 None */
+	topkK?: number | null,
 };
 
 export type FieldScanResult_Serialize = {
@@ -447,6 +447,8 @@ export type FieldScanResult_Serialize = {
 	logicalLength?: number,
 	/**  Vector Set：VDIM（向量维度）；其它类型为 None */
 	vectorDim?: number,
+	/**  TopK：`TOPK.INFO` 的 k（最多保留的元素数）；其它类型或读取失败为 None */
+	topkK?: number,
 };
 
 export type MigrateProbeResult = {
@@ -478,11 +480,6 @@ export type ProxyOption = {
 	port: number,
 	username: string,
 	password: string,
-};
-
-export type RedisArInfoItem = {
-	field: string,
-	value: string,
 };
 
 export type RedisArLastItems = RedisArLastItems_Serialize | RedisArLastItems_Deserialize;
@@ -701,6 +698,8 @@ export type RedisFieldAdd_Deserialize = {
 	vector?: (number | null)[],
 	/**  Vector Set：attrs JSON 文本；空=不设 SETATTR（新建不带属性） */
 	attrs?: string,
+	/**  TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传 */
+	topkK?: number | null,
 	fieldValueList: RedisFieldValue_Deserialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -723,6 +722,8 @@ export type RedisFieldAdd_Serialize = {
 	vector: (number | null)[],
 	/**  Vector Set：attrs JSON 文本；空=不设 SETATTR（新建不带属性） */
 	attrs: string,
+	/**  TopK 新建键：`TOPK.RESERVE` 的 k，即最多保留的元素数；其他类型不传 */
+	topkK: number | null,
 	fieldValueList: RedisFieldValue_Serialize[],
 	streamId: string,
 	/**  仅 Redis 顶层键名（`key`）如何解码为字节；不含 Hash/Stream 的字段名 */
@@ -898,6 +899,11 @@ export type RedisInfo = {
 };
 
 export type RedisKey = RedisKey_Serialize | RedisKey_Deserialize;
+
+export type RedisKeyInfoItem = {
+	field: string,
+	value: string,
+};
 
 export type RedisKeySize = RedisKeySize_Serialize | RedisKeySize_Deserialize;
 

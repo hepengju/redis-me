@@ -4,6 +4,13 @@ import i18n from '@/locales'
 import type { FieldScanResult } from '@/types/tauri-specta'
 
 import {
+  KEY_INFO_COMMAND,
+  shouldFieldScanAuto,
+  supportsFieldDelete,
+  supportsFieldEdit,
+  supportsFieldRowRefresh,
+  supportsFieldServerScan,
+  supportsTableView,
   formatFieldTtlCell,
   formatFieldTtlTooltip,
   formatTtlExpireTooltip,
@@ -258,5 +265,31 @@ describe('mergeFieldScanPage', () => {
     const page = scanPage('string', ['new'])
     expect(mergeFieldScanPage(prev, page, false)).toBe(false)
     expect(prev.value).toEqual(['old'])
+  })
+})
+
+describe('TopK 表格能力', () => {
+  it('表格展示，一次取全，行只读', () => {
+    expect(supportsTableView('topk')).toBe(true)
+    expect(supportsFieldServerScan('topk')).toBe(false)
+    expect(shouldFieldScanAuto('topk', false)).toBe(false)
+    expect(supportsFieldRowRefresh('topk')).toBe(false)
+    expect(supportsFieldEdit('topk')).toBe(false)
+    expect(supportsFieldDelete('topk')).toBe(false)
+    expect(KEY_INFO_COMMAND.topk).toBe('TOPK.INFO')
+  })
+
+  it('原有类型的行操作不变', () => {
+    expect(KEY_INFO_COMMAND).toMatchObject({
+      array: 'ARINFO',
+      vectorset: 'VINFO',
+      timeseries: 'TS.INFO',
+    })
+    for (const type of ['hash', 'list', 'set', 'zset', 'array', 'vectorset', 'timeseries']) {
+      expect(supportsFieldEdit(type)).toBe(true)
+      expect(supportsFieldDelete(type)).toBe(true)
+    }
+    expect(supportsFieldEdit('stream')).toBe(false)
+    expect(supportsFieldDelete('stream')).toBe(true)
   })
 })

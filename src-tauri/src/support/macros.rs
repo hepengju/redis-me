@@ -140,16 +140,8 @@ macro_rules! me_client_forwards {
             $crate::client::ops::field::ar_last_items0(self.get_conn()?, param)
         }
 
-        fn ar_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>> {
-            $crate::client::ops::info::ar_info0(self.get_conn()?, key)
-        }
-
-        fn v_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>> {
-            $crate::client::ops::vector::v_info0(self.get_conn()?, key)
-        }
-
-        fn ts_info(&self, key: RedisKey) -> AnyResult<Vec<RedisArInfoItem>> {
-            $crate::client::ops::info::ts_info0(self.get_conn()?, key)
+        fn key_info(&self, key: RedisKey) -> AnyResult<Vec<RedisKeyInfoItem>> {
+            $crate::client::ops::info::key_info0(self.get_conn()?, key)
         }
 
         fn v_getattr(&self, param: RedisVAttr) -> AnyResult<String> {

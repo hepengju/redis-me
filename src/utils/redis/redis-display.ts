@@ -11,6 +11,8 @@ const t = i18n.global.t
  * 键类型唯一目录。label 是列表/筛选名，ipc 是前后端类型名，raw 是 Redis TYPE。
  * 模块类型都写 raw，包括和 ipc 相同的 bloomfltr。
  * view：有内容视图，也可新建。没写 view 的点开是空面板，不进新建键。
+ * noCommand：后端 cmd.rs 不支持复制为命令。
+ * redisOnly：Valkey 没有这种类型，Valkey 连接的新建入口不显示。
  */
 const KEY_TYPES: {
   short: string
@@ -19,6 +21,8 @@ const KEY_TYPES: {
   raw?: string
   color: string
   view?: boolean
+  noCommand?: boolean
+  redisOnly?: boolean
 }[] = [
   { short: 'S', label: 'String', ipc: 'string', color: 'primary', view: true },
   { short: 'H', label: 'Hash', ipc: 'hash', color: 'success', view: true },
@@ -43,7 +47,16 @@ const KEY_TYPES: {
   { short: 'B', label: 'Bloom', ipc: 'bloom', raw: 'MBbloom--', color: 'info' },
   { short: 'C', label: 'Cuckoo', ipc: 'cuckoo', raw: 'MBbloomCF', color: 'info' },
   { short: 'M', label: 'CMS', ipc: 'cms', raw: 'CMSk-TYPE', color: 'info' },
-  { short: 'K', label: 'TopK', ipc: 'topk', raw: 'TopK-TYPE', color: 'info' },
+  {
+    short: 'K',
+    label: 'TopK',
+    ipc: 'topk',
+    raw: 'TopK-TYPE',
+    color: 'info',
+    view: true,
+    noCommand: true,
+    redisOnly: true,
+  },
   { short: 'D', label: 'TDigest', ipc: 'tdigest', raw: 'TDIS-TYPE', color: 'info' },
   { short: 'R', label: 'Trie', ipc: 'trie', raw: 'trietype0', color: 'info' },
   { short: 'F', label: 'BloomFltr', ipc: 'bloomfltr', raw: 'bloomfltr', color: 'info' },
@@ -98,6 +111,19 @@ export function hasValueView(keyType: string | undefined | null): boolean {
 export const KEY_TYPE_ADD_LIST: KeyTypeListItem[] = KEY_TYPE_LIST.filter(item =>
   hasValueView(item.value),
 )
+
+/** 按服务端产品过滤后的新建键下拉 */
+export function keyTypeAddList(isValkey: boolean | undefined): KeyTypeListItem[] {
+  if (!isValkey) return KEY_TYPE_ADD_LIST
+  return KEY_TYPE_ADD_LIST.filter(item => !findKeyType(item.value)?.redisOnly)
+}
+
+/** 能否复制为命令，对应后端 cmd.rs */
+export function supportsCopyAsCommand(keyType: string | undefined | null): boolean {
+  if (!keyType) return false
+  const item = findKeyType(keyType)
+  return item?.view === true && !item.noCommand
+}
 
 /** 键类型：el-text, el-tag 的 type */
 export function meType(keyType: string | undefined | null): string {

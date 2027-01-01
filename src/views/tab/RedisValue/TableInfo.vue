@@ -1,18 +1,18 @@
 <script setup lang="ts">
 // #region 导入
-// 键元信息弹框：ARINFO / VINFO / TS.INFO / OBJECT / ZRANK 共用。
-// - arinfo|vinfo|tsinfo：标题用原命令名，两列 field/value
+// 键元信息弹框：key_info（ARINFO / VINFO / TS.INFO / TOPK.INFO）/ OBJECT / ZRANK 共用。
+// - keyinfo：标题用原命令名，两列 field/value
 // - object|zrank：命令 / 项目 / 值 三列（object 另含 tip / 不可用提示）
 import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { shareProvideKey } from '@/types/me-interface'
-import type { RedisArInfoItem, RedisObjectInfo, RedisZsetRankResult } from '@/types/tauri-specta'
+import type { RedisKeyInfoItem, RedisObjectInfo, RedisZsetRankResult } from '@/types/tauri-specta'
 import { meCommands, meHumanSeconds } from '@/utils/app/util'
 import { IPC_WIRE_FORMAT } from '@/utils/codec/format'
 // #endregion
 
-export type TableInfoKind = 'arinfo' | 'vinfo' | 'tsinfo' | 'object' | 'zrank'
+export type TableInfoKind = 'keyinfo' | 'object' | 'zrank'
 
 type InfoRow = { command: string; item: string; value: string; tip?: string; unavailable?: boolean }
 
@@ -22,19 +22,16 @@ const share = inject(shareProvideKey)!
 const visible = ref(false)
 const loading = ref(false)
 const kind = ref<TableInfoKind>('object')
-const kvRows = ref<RedisArInfoItem[]>([])
+const kvRows = ref<RedisKeyInfoItem[]>([])
+const keyInfoCommand = ref('') // keyinfo 的标题，如 TOPK.INFO
 const objectInfo = ref<RedisObjectInfo | null>(null)
 const rankInfo = ref<RedisZsetRankResult | null>(null)
 // #endregion
 
 // #region 计算属性
-const isKv = computed(
-  () => kind.value === 'arinfo' || kind.value === 'vinfo' || kind.value === 'tsinfo',
-)
+const isKv = computed(() => kind.value === 'keyinfo')
 const title = computed(() => {
-  if (kind.value === 'arinfo') return 'ARINFO'
-  if (kind.value === 'vinfo') return 'VINFO'
-  if (kind.value === 'tsinfo') return 'TS.INFO'
+  if (isKv.value) return keyInfoCommand.value
   if (kind.value === 'zrank') return t('redisValue.rankTitle')
   return t('redisValue.objectInfo')
 })
@@ -111,23 +108,20 @@ const infoRows = computed(() => (kind.value === 'zrank' ? rankRows.value : objec
 // #endregion
 
 // #region 面板操作
-async function open(next: TableInfoKind, extra?: { member?: string }) {
+async function open(next: TableInfoKind, extra?: { member?: string; command?: string }) {
   const conn = share.conn
   const rk = share.redisKey
   if (!conn || !rk) return
   kind.value = next
+  keyInfoCommand.value = extra?.command ?? ''
   visible.value = true
   loading.value = true
   kvRows.value = []
   objectInfo.value = null
   rankInfo.value = null
   try {
-    if (next === 'arinfo') {
-      kvRows.value = await meCommands.arInfo(conn.id, rk)
-    } else if (next === 'vinfo') {
-      kvRows.value = await meCommands.vInfo(conn.id, rk)
-    } else if (next === 'tsinfo') {
-      kvRows.value = await meCommands.tsInfo(conn.id, rk)
+    if (next === 'keyinfo') {
+      kvRows.value = await meCommands.keyInfo(conn.id, rk)
     } else if (next === 'zrank') {
       rankInfo.value = await meCommands.zsetRank(conn.id, {
         key: rk,
@@ -152,7 +146,7 @@ defineExpose({ open })
       <me-icon :icon="headerIcon" :name="title" />
     </template>
 
-    <!-- ARINFO / VINFO / TS.INFO：扁平键值 -->
+    <!-- key_info：扁平键值 -->
     <el-table v-if="isKv" v-loading="loading" :data="kvRows" border stripe>
       <el-table-column :label="t('redisValue.infoField')" prop="field" width="200" />
       <el-table-column :label="t('redisValue.infoValue')" prop="value" min-width="200" />

@@ -1,7 +1,6 @@
 use crate::client::ops::field_scan::{
     handle_other_value_type, vgetattr_opt, vsetattr_json_or_clear,
 };
-use crate::client::ops::info::parse_info_kv_items;
 use crate::model::*;
 use crate::support::error::AppError;
 use crate::support::util::*;
@@ -9,20 +8,6 @@ use anyhow::{Context, bail};
 use log::info;
 use parking_lot::MutexGuard;
 use redis::{Commands, FromRedisValue, Value, ValueType};
-
-/// Vector Set VINFO：元数据；行结构与 ARINFO 相同（field/value）。
-pub fn v_info0(
-    mut conn: MutexGuard<impl Commands>,
-    key: RedisKey,
-) -> AnyResult<Vec<RedisArInfoItem>> {
-    let key_type: ValueType = conn.key_type(&key)?;
-    if key_type != ValueType::VectorSet {
-        handle_other_value_type(&key_type, &key)?;
-        unreachable!()
-    }
-    let raw: Value = redis::cmd("VINFO").arg(&key).query(&mut conn)?;
-    parse_info_kv_items(raw, "VINFO")
-}
 
 /// Vector Set VGETATTR：按需读取元素 attrs（不随 VRANGE）
 pub fn v_getattr0(mut conn: MutexGuard<impl Commands>, param: RedisVAttr) -> AnyResult<String> {
