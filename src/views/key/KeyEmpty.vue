@@ -5,12 +5,14 @@ import { useI18n } from 'vue-i18n'
 
 import logoGlowUrl from '@/assets/images/logo-glow.webp'
 import { meOpenUrl } from '@/utils/app/util'
+import CommandHelp from '@/views/tools/CommandHelp.vue'
 import RedisInstall from '@/views/tools/RedisInstall.vue'
 // #endregion
 
 // #region 核心状态
 const { t } = useI18n()
 const showRedisInstall = ref(false)
+const commandHelpRef = ref<InstanceType<typeof CommandHelp>>()
 // #endregion
 
 // #region 面板操作
@@ -22,12 +24,12 @@ function handleGithubClick(): void {
   meOpenUrl('https://github.com/hepengju/redis-me')
 }
 
-function handleBugClick(): void {
-  meOpenUrl('https://github.com/hepengju/redis-me/issues')
-}
-
 function handleRedisInstallClick(): void {
   showRedisInstall.value = true
+}
+
+function handleCommandsClick(): void {
+  commandHelpRef.value?.open()
 }
 // #endregion
 </script>
@@ -43,11 +45,13 @@ function handleRedisInstallClick(): void {
 
     <div class="footer-links">
       <me-icon icon="me-icon-github" name="Github" @click="handleGithubClick" />
-      <me-icon icon="me-icon-bug" name="Issues" @click="handleBugClick" />
       <me-icon icon="me-icon-redis" name="Install" @click="handleRedisInstallClick" />
+      <me-icon icon="el-icon-reading" name="Commands" @click="handleCommandsClick" />
     </div>
 
     <RedisInstall v-if="showRedisInstall" @update:model-value="showRedisInstall = false" />
+    <!-- 未连接也可查阅本地命令文档 -->
+    <CommandHelp ref="commandHelpRef" />
   </div>
 </template>
 
